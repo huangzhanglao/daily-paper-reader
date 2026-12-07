@@ -1,0 +1,102 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-07T07:12:55.143476+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 1,
+    "deep_cap": 6,
+    "deep_selected": 1,
+    "quick_candidates": 1,
+    "quick_skim_target": 11,
+    "quick_selected": 1
+  },
+  "deep_dive": [
+    {
+      "id": "2611.40614v1",
+      "source": "arxiv",
+      "title": "MS-AGG: Learning to Aggregate Tandem Mass Spectrometry Annotation Scores and Features for Improved Molecular Retrieval",
+      "abstract": "Identifying molecular structures from tandem mass spectra remains a central challenge in untargeted metabolomics. Computational annotation methods use different representations and sources of information to rank candidate molecular structures, creating opportunities to improve retrieval by combining their predictions. However, existing aggregation approaches typically rely on fixed rules for combining annotation scores and do not fully exploit additional information about candidate structures. Learned aggregation offers a way to optimize how these signals are combined for molecular retrieval. We introduce MS-AGG (Mass-Spectrometry Annotation Aggregation), a framework that learns to combine annotation-model scores with candidate-level features derived from predicted molecular fingerprints and spectrum--structure reference neighborhoods. The aggregation function is trained to optimize relative candidate rankings within each query while keeping the constituent annotation models fixed. We evaluate MS-AGG across five candidate-pool settings on MassSpecGym and Spectraverse, covering mass-based, formula-restricted, and generated same-formula decoy pools. MS-AGG rankers outperform the strongest individual annotation method, all fixed-rule aggregation baselines, and the learned pointwise baseline in every setting. For example, on MassSpecGym formula pools, MS-AGG-LambdaMART achieves $46.98 \\pm 0.21\\%$ Hit@1, compared with $35.94\\%$ for the strongest constituent model and $40.38\\%$ for pointwise logistic regression. Further, feature ablations demonstrate the additional value of derived candidate-level information. These results demonstrate that molecular retrieval benefits from both learned aggregation that explicitly optimizes relative candidate rankings and the incorporation of additional predictive information not captured by individual annotation scores.",
+      "authors": [
+        "Yinkai Wang",
+        "Yan Zhou Chen",
+        "Soha Hassoun"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-11-30T07:40:51+00:00",
+      "link": "https://arxiv.org/pdf/2611.40614v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "machine learning to identify molecular structures from tandem mass spectra",
+      "llm_evidence_cn": "从串联质谱机器学习识别分子结构",
+      "llm_evidence": "从串联质谱机器学习识别分子结构",
+      "canonical_evidence": "从串联质谱机器学习识别分子结构",
+      "llm_tldr_en": "MS-AGG learns to aggregate tandem-MS annotation scores and candidate features for molecular retrieval, outperforming fixed-rule combination and improving structure identification from spectra.",
+      "llm_tldr_cn": "从串联质谱数据推断分子结构是未定靶代谢组学的核心难题，不同注释方法给出的候选排序各异，而现有聚合策略多依赖固定规则且未充分利用候选结构信息。作者提出MS-AGG框架，用机器学习学习如何融合多种注释模型的分值与候选结构自身特征，以优化分子检索排序。实验表明学习式聚合优于传统固定规则组合，提升了候选结构检索与结构鉴定的效果。该工作为质谱驱动的计算结构解析提供了可迁移的方法思路。",
+      "llm_tldr": "从串联质谱数据推断分子结构是未定靶代谢组学的核心难题，不同注释方法给出的候选排序各异，而现有聚合策略多依赖固定规则且未充分利用候选结构信息。作者提出MS-AGG框架，用机器学习学习如何融合多种注释模型的分值与候选结构自身特征，以优化分子检索排序。实验表明学习式聚合优于传统固定规则组合，提升了候选结构检索与结构鉴定的效果。该工作为质谱驱动的计算结构解析提供了可迁移的方法思路。",
+      "llm_title_zh": "MS-AGG：学习聚合串联质谱注释分与特征以改进分子检索",
+      "llm_motivation_cn": "从串联质谱鉴定分子结构仍是核心难题，现有注释分数聚合多用固定规则且未充分利用候选结构信息。",
+      "llm_method_cn": "提出MS-AGG框架，学习如何融合多种质谱注释方法的分值与候选分子结构特征。",
+      "llm_result_cn": "学习式聚合优于固定规则组合，提升了候选分子结构的检索排序效果。",
+      "llm_conclusion_cn": "表明可学习的注释聚合能有效增强质谱驱动的分子结构鉴定能力。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "machine learning models for predicting molecular structures from analytical data",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.40991v1",
+      "source": "arxiv",
+      "title": "GlycoGen: Glycan Structure Prediction with Crystallizing Flows",
+      "abstract": "Glycosylation is among the most abundant post-translational modifications in biology, governing cellular signaling and the foundational mechanisms of immunity. Because glycans cannot be sequenced from a genetic template, their structure must be inferred directly from tandem mass spectrometry (MS/MS). Modern instruments acquire 100 to 200 spectra per second, yet the prior open-vocabulary state of the art, GlycoBART, is a 207M autoregressive transformer whose sequential decoding precludes live acquisition and large-scale glycomics. Discrete Flow Matching and masked diffusion remove this sequential bottleneck by generating all token positions in parallel, provided a low-step sampler preserves structural accuracy. We introduce GlycoGen, a 50M-parameter Discrete Flow Matching model over fragment spectra, paired with Crystallizing Flows, a deterministic sampler that runs out-of-the-box via mixture embeddings with no retraining. Crystallizing Flows integrate per-token distributions on the simplex, snap each position to a one-hot vector once its argmax leaves the mask, and exit early once all positions crystallize. On the 76,774-spectrum CandyCrunch v2 benchmark, GlycoGen reaches 92.67% top-1 accuracy in 17 passes and 90.19% in a single pass, surpassing GlycoBART by 11.7 percentage points with a 14x to 61x speedup. Setting a new state of the art in open-vocabulary glycan structure prediction, GlycoGen makes the glycome readable in real time and at scale.",
+      "authors": [
+        "Romain Lacombe"
+      ],
+      "primary_category": "q-bio.QM",
+      "categories": [
+        "q-bio.QM",
+        "cs.AI",
+        "cs.LG",
+        "q-bio.BM"
+      ],
+      "published": "2026-11-30T12:02:33+00:00",
+      "link": "https://arxiv.org/pdf/2611.40991v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "ML model infers glycan structures directly from tandem mass spectrometry data",
+      "llm_evidence_cn": "利用机器学习从串联质谱数据直接推断聚糖结构",
+      "llm_evidence": "利用机器学习从串联质谱数据直接推断聚糖结构",
+      "canonical_evidence": "利用机器学习从串联质谱数据直接推断聚糖结构",
+      "llm_tldr_en": "GlycoGen replaces sequential autoregressive glycan structure prediction from MS/MS with a 50M discrete flow model that generates all tokens in parallel, preserving accuracy at low sampling steps and enabling faster, scalable glycomics.",
+      "llm_tldr_cn": "聚糖无法通过基因模板测序，只能从串联质谱数据推断结构，而现有自回归模型逐词解码，难以支持实时采集和大规模糖组学。作者提出GlycoGen，一种5000万参数的离散流匹配模型，通过并行生成所有结构标记来消除顺序解码瓶颈。实验表明该模型在低步采样下仍能保持结构预测精度，从而提升质谱驱动糖结构解析的速度与可扩展性。",
+      "llm_tldr": "聚糖无法通过基因模板测序，只能从串联质谱数据推断结构，而现有自回归模型逐词解码，难以支持实时采集和大规模糖组学。作者提出GlycoGen，一种5000万参数的离散流匹配模型，通过并行生成所有结构标记来消除顺序解码瓶颈。实验表明该模型在低步采样下仍能保持结构预测精度，从而提升质谱驱动糖结构解析的速度与可扩展性。",
+      "llm_title_zh": "GlycoGen：基于结晶流的聚糖结构预测",
+      "llm_motivation_cn": "聚糖缺乏基因模板，结构必须从串联质谱推断，但现有自回归模型解码慢，难以支持实时和大规模分析。",
+      "llm_method_cn": "提出5000万参数的离散流匹配模型GlycoGen，并行生成结构标记，并用低步采样保持结构精度。",
+      "llm_result_cn": "在串联质谱数据上实现并行结构预测，低步采样下仍保持精度，显著提升解码速度。",
+      "llm_conclusion_cn": "为质谱驱动的糖结构解析提供更快速、可扩展的机器学习方案，可迁移至其他质谱结构推断任务。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "machine learning models for predicting molecular structures from analytical data",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    }
+  ]
+}

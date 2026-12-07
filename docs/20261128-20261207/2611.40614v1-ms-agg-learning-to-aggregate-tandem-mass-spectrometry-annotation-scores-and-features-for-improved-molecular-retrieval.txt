@@ -1,0 +1,1881 @@
+MS-AGG: Learning to Aggregate Tandem
+Mass Spectrometry Annotation Scores and
+Features for Improved Molecular Retrieval
+Yinkai Wang,† Yan Zhou Chen,† and Soha Hassoun∗,†,‡,¶
+†Department of Computer Science, Tufts University, Medford, MA, 02155, USA
+‡Department of Chemical and Biological Engineering, Tufts University, Medford, MA,
+02155, USA
+¶Corresponding author
+E-mail: soha.hassoun@tufts.edu
+Abstract
+Identifying molecular structures from tandem mass spectra remains a central chal-
+lenge in untargeted metabolomics. Computational annotation methods use different
+representations and sources of information to rank candidate molecular structures,
+creating opportunities to improve retrieval by combining their predictions. However,
+existing aggregation approaches typically rely on fixed rules for combining annota-
+tion scores and do not fully exploit additional information about candidate structures.
+Learned aggregation offers a way to optimize how these signals are combined for molec-
+ular retrieval. We introduce MS-AGG (Mass-Spectrometry Annotation Aggregation), a
+framework that learns to combine annotation-model scores with candidate-level features
+derived from predicted molecular fingerprints and spectrum–structure reference neigh-
+borhoods. The aggregation function is trained to optimize relative candidate rankings
+within each query while keeping the constituent annotation models fixed. We evaluate
+1
+arXiv:2611.40614v1  [cs.LG]  30 Nov 2026
+
+
+MS-AGG across five candidate-pool settings on MassSpecGym and Spectraverse, cover-
+ing mass-based, formula-restricted, and generated same-formula decoy pools. MS-AGG
+rankers outperform the strongest individual annotation method, all fixed-rule aggrega-
+tion baselines, and the learned pointwise baseline in every setting. For example, on
+MassSpecGym formula pools, MS-AGG-LambdaMART achieves 46.98 ± 0.21% Hit@1,
+compared with 35.94% for the strongest constituent model and 40.38% for pointwise lo-
+gistic regression. Further, feature ablations demonstrate the additional value of derived
+candidate-level information. These results demonstrate that molecular retrieval bene-
+fits from both learned aggregation that explicitly optimizes relative candidate rankings
+and the incorporation of additional predictive information not captured by individual
+annotation scores.
+Introduction
+Untargeted metabolomics aims to characterize small molecules in complex biological sam-
+ples. However, identifying the molecular structures underlying observed tandem mass spectra
+(MS/MS) remains a major challenge in translating metabolomic measurements into biolog-
+ical insights.1,2 Reference libraries cover only part of the chemical diversity encountered in
+samples, limiting the applicability of direct spectral-library matching.3 Further, differences
+in instrumentation and acquisition conditions can reduce the reliability of spectral-library
+matching,4 while highly similar MS/MS spectra from distinct molecular structures can lead
+to ambiguous or incorrect matches.3 Consequently, analyzing query spectra without direct
+or near spectral-library matches often relies on computational molecular retrieval, in which
+candidate structures from chemical databases are ranked according to their compatibility
+with the observed MS/MS spectrum.
+Computational methods address the molecular retrieval problem through fingerprint pre-
+diction,5–7 including predictors built on pretrained spectral encoders;8 in silico fragmentation
+and spectrum prediction;9–15 and cross-modal spectrum–structure alignment.16–19 Candidate
+2
+
+
+molecules can be retrieved from large molecular databases such as PubChem20, and poten-
+tially restricted by chemical formula21,22 or to biologically relevant molecules23. Although
+these restrictions reduce the number of candidate structures, distinguishing among the re-
+maining candidates remains challenging.
+Different computational annotation methods may rank ambiguous candidate structures
+differently: a query that is difficult for one annotation method may be easier for another.
+FLARE,17 for example, outperforms JESTR16 on average, yet JESTR ranks the target
+molecule substantially higher for some queries.17 This disagreement suggests that the two
+tools capture complementary information. MetaboAnnotate24 exploits this complementarity
+by combining rankings from SIRIUS,21 FLARE, and JESTR using reciprocal rank fusion,
+weighted averaging, and Borda count.
+Evaluations show gains in top-k retrieval on the
+CASMI datasets, and that requiring agreement among tools reduces false discovery rates at
+the cost of annotation coverage. Similarly, combining FraGNNet,13 ICEBERG,12 FIORA,14
+MIST,7 and FLARE using rank products25 improves candidate ranking over any individual
+tool.26 These studies demonstrate that aggregating predictions from multiple annotation
+methods can improve molecular retrieval when using fixed aggregation rules.
+Unlike predefined aggregation rules, learned aggregation can adaptively weight anno-
+tation scores based on their informativeness and redundancy. Early work explored this ap-
+proach by learning linear combinations of candidate scores from variants of the input–output
+kernel regression framework27. More recently, MSAlign introduced a validation-optimized
+convex combination of multiple spectral–molecular alignment scores and scores derived from
+the mass difference between each candidate molecule and the observed precursor.19 These
+approaches demonstrate the potential of learning how to combine scores. Beyond learning
+how to combine scores, the choice of the aggregation objective is also important, as optimiz-
+ing surrogate objectives such as fingerprint similarity does not necessarily improve molecular
+retrieval.28 Learning-to-rank methods provide a natural framework for optimizing molecular
+retrieval directly. Widely used in information retrieval to rank documents by their relevance
+3
+
+
+to a query29, these methods can similarly rank candidate molecular structures for a query
+spectrum by learning how to combine scores from multiple annotation methods.
+We introduce in this paper MS-AGG (Mass-Spectrometry Annotation Aggregation), a
+learning-to-rank framework for molecular retrieval for tandem mass spectra. Rather than
+relying on predefined aggregation rules, MS-AGG learns to combine scores from multiple
+annotation methods to rank the candidates by optimizing relative candidate rankings within
+each query. Because annotation scores may not capture all the information useful for dis-
+tinguishing candidate structures, the framework also incorporates "derived features" that
+quantify fingerprint agreement and relationships between candidate molecules, query spec-
+tra, and reference spectrum-molecule pairs retrieved from spectral libraries. The aggregation
+models are trained on labeled validation spectra using predicted scores from the constituent
+annotation sources. MS-AGG therefore learns how to integrate information without modi-
+fying or retraining the underlying models.
+We evaluate MS-AGG on MassSpecGym30 and Spectraverse31 across five candidate-pool
+settings covering mass-based, formula-restricted, and generated same-formula decoy pools.
+We compare MS-AGG with individual annotation methods, fixed aggregation rules, and
+a learned pointwise baseline to assess the benefits of ranking-based learned aggregation.
+Through ablation studies, we assess the contributions of derived features and individual
+methods. Finally, query-level analyses characterize the benefits and limitations of learned
+aggregation by examining its ability to recover target structures not ranked first by any
+individual feature and assessing its performance relative to a retrospective feature-selection
+oracle.
+4
+
+
+Methods
+MS-AGG Framework
+For a query spectrum, MS-AGG ranks a set of candidate molecular structures by aggregating
+scores from multiple annotation methods and additional derived features (Figure 1). For each
+spectrum–candidate pair, the framework constructs a feature vector corresponding to five
+feature families. A ranking model, trained on labeled validation spectra while keeping the
+constituent annotation models fixed, learns to combine these features by optimizing relative
+candidate rankings within each query. For a new query spectrum, each of the tools and
+family comparisons is performed. The trained aggregation model then assigns a score to
+each candidate, and the candidates are ranked by these scores.
+Each feature family is designed to capture complementary sources of information for
+assessing the agreement between a query spectrum and a candidate molecule. Predicted-
+fingerprint features compare molecular fingerprints predicted from the query spectrum with
+the corresponding fingerprints calculated from each candidate structure.
+Query-centered
+molecular neighborhood features first retrieve top reference molecules from spectral libraries
+using spectral similarity of the query and its predicted-fingerprint similarity, then measure
+how structurally similar those molecules are to the candidate.
+Candidate-centered spec-
+tral neighborhood features retrieve from spectral libraries reference spectra whose associated
+molecules are structurally similar to each candidate, then measure the spectral similarity
+of these retrieved spectra to the query spectrum. Joint spectrum–structure neighborhood
+features build on the query-centered and candidate-centered retrieval approaches, but score
+the spectral similarity to the query and structural similarity to the candidate for each re-
+trieved spectrum-molecular reference pair. The last three families do not require the query
+molecule to be present in the spectral library.
+Instead, they exploit spectral and struc-
+tural relationships to known reference molecules in spectral libraries to provide additional
+information for ranking candidate structures. The final family contains scores from existing
+5
+
+
+annotation methods, FLARE, JESTR, and, where available, ICEBERG, that evaluate how
+well each candidate structure matches the query spectrum. Within each family, multiple
+features (Table 1) summarize different aspects of spectrum–structure agreement.
+Table 1: Candidate-level features used by MS-AGG.
+Family
+Count
+Feature names
+1 Predicted fingerprints
+4
+s_r3, s_r2, s_av, s_ap (Morgan r=3, Morgan r=2, Avalon,
+Atom-Pair Tanimoto to the predicted fingerprint)
+2 Query-centered molecular
+neighborhoods
+6
+nn_max_K10, nn_max_K30, nn_max_K100, nn_mean_K100
+(Tanimoto similarities to spectral neighbors); pn_msn,
+pn_msn_spec (maximum Morgan Tanimoto to neighbors
+retrieved using predicted fingerprints and spectral
+embeddings, respectively)
+3 Candidate-centered
+spectral neighborhoods
+2
+s_anchor_max, s_anchor_posw (query–reference spectral
+cosine over structural neighbors: max, and
+fingerprint-similarity-weighted mean of cosines clipped at
+zero)
+4 Joint spectrum–structure
+neighborhoods
+4
+joint_spec_max, joint_mol_max, joint_mol_wmean,
+joint_mol_top3
+5 Annotation scores
+2 or 3
+s_flare, s_iceberg, s_jestr
+Families 1–4 provide 16 derived features; family 5 supplies two or three annotation scores as MassSpec-
+Gym uses FLARE, ICEBERG, and JESTR (19 features) and Spectraverse uses FLARE and JESTR (18
+features).
+Problem Formulation
+Given a query MS/MS spectrum q, let C(q) = {c1, . . . , cnq} denote a set of candidate molec-
+ular structures. MS-AGG ranks these candidates, which may be obtained using precursor
+mass, predicted or known molecular formula, or another retrieval strategy. For each spec-
+trum–candidate pair (q, c), MS-AGG constructs a feature vector ϕ(q, c). A learned ranking
+function fθ assigns each candidate a score sθ(q, c) = fθ(ϕ(q, c)), and candidates are ranked
+in descending order of their scores.
+For training and retrieval evaluation, the target structure m∗
+q is known and included in
+C(q). Each candidate receives a binary relevance label yq,c = 1 if its canonical SMILES
+matches that of m∗
+q, and yq,c = 0 otherwise. The ranking function is trained to place the
+target structure above incorrect candidates. At inference, the target structure is unknown,
+and MS-AGG ranks the supplied candidates without requiring that the target be present.
+6
+
+
+A
+Inputs
+Query spectrum q
+×
+Candidate set C(q)
+OH
+c₁
+OH
+c₂
+NH₂
+c₃
+For each candidate
+(q, c)
+B
+Feature construction
+1
+Predicted fingerprints
+4 features
+q
+OH
+c
+Predicted FP
+Candidate FP
+Tanimoto
+2
+Query-centered
+molecular neighborhoods
+6 features
+q
+Embedding
+Predicted FP
+or
+Retrieval
+Retrieved neighbors
+OH
+s
+m
+OH
+c
+Tanimoto
+Summarize
+3
+Candidate-centered
+spectral neighborhoods
+2 features
+OH
+c
+Retrieval
+OH
+m
+s
+q
+Cosine
+Summarize
+4
+Joint spectrum–structure
+neighborhoods
+4 features
+q
+OH
+c
+Retrieval
+OH
+s
+m
+cos(q, s) × Tanimoto(c, m)
+Summarize
+5
+Annotation scores
+3 features
+Fixed models
+OH
+q
+c
+FLARE
+JESTR
+ICEBERG
+Concatenate features
+1
+2
+3
+4
+5
+C
+Candidate feature vectors
+Family
+1
+2
+3
+4
+5
+φ(q,c₁)
+φ(q,c₂)
+φ(q,c₃)
+D
+Learned ranking
+Training labels
+Learned ranker
+fθ(φ(q,c))
+Scores
+c₁
+c₂
+c₃
+Ranking
+1
+c₂
+2
+c₁
+3
+c₃
+Figure 1: MS-AGG overview.
+(A) A query spectrum q and candidate set C(q) define
+spectrum–candidate pairs (q, c).
+(B) Five feature families are constructed for each pair:
+four derived-feature families and annotation-model scores. Spectral-library retrieval based
+on embedding, fingerprint, or spectral similarity results in reference spectrum-molecule pairs.
+(C) Features are concatenated into a candidate-level vector ϕ(q, c). (D) A learned aggregator
+produces a ranking of candidates c1, c2, ... at inference.
+7
+
+
+Feature Construction
+Predicted molecular fingerprints.
+A multi-fingerprint prediction head built on the pre-
+trained DreaMS encoder8 maps the query spectrum to fingerprints. We use four fingerprint
+types: Morgan r = 2 and r = 3, which describe local atomic environments at different
+radii;32 Avalon,33 which encodes molecular fragments and structural patterns; and Atom-
+Pair,34 which captures relationships between pairs of atoms and their distances along the
+molecular graph. The fingerprints capture different aspects of molecular structure, providing
+complementary measures of agreement between the query spectrum and each candidate.
+Query-centered molecular neighborhoods.
+Six features measure the structural sim-
+ilarity between each molecular candidate and reference molecules retrieved based on the
+query spectrum. The features differ in how reference molecules are retrieved and how their
+similarities to the candidate are summarized. In all cases, candidate–reference structural
+similarity is measured using Morgan fingerprint Tanimoto similarity.
+The first four features use spectral similarity to retrieve reference molecules from a refer-
+ence spectral library. Specifically, cosine similarity between DreaMS embeddings is used to
+identify the 100 nearest distinct reference molecules to the query spectrum. Three features
+report the maximum candidate–reference Tanimoto similarity among the top 10, 30, and 100
+retrieved molecules, respectively. The fourth reports the mean similarity among the top 100.
+The remaining two features use different retrieval procedures. For pn_msn, cosine similarity
+between the query’s predicted Morgan r = 3 fingerprint and reference fingerprints is used
+to retrieve 100 molecules from the reference library. For pn_msn_spec, cosine similarity be-
+tween DreaMS embeddings is used to retrieve 100 reference spectra. The two features report
+the maximum candidate–reference Tanimoto similarity among their respective retrieved ref-
+erences. In our evaluation, we ensured that the target molecule was not available from the
+reference library for retrieval.
+8
+
+
+Candidate-centered spectral neighborhoods.
+For each candidate c, we retrieve the 20
+reference entries from the training set whose associated molecules have the highest Tanimoto
+similarity to c. Multiple spectra from the same molecule may be included.
+For each retrieved reference spectrum si and its associated molecule mi, we define spectral
+similarity ai = cos(emb(q), emb(si)) and structural weight wi = Tanimoto(FP(c), FP(mi)).
+Embeddings are calculated using the DreaMS spectral encoder and the Tanimoto similarity
+on the fingerprint (FP) is calculated based on Morgan Fingerprint, radius 2, 4096 bits. The
+two features are as follows:
+s_anchor_max = max
+i
+ai,
+s_anchor_posw =
+P
+i wi max(ai, 0)
+P
+i wi
+.
+The first feature reports the highest spectral similarity among the retrieved references. The
+second reports a weighted average of spectral similarities, giving greater weight to references
+whose molecules are more structurally similar to the candidate. Negative spectral similarities
+are set to zero before averaging. If all structural weights are zero, s_anchor_posw is set to
+zero.
+Joint spectrum–structure neighborhoods.
+For each of the 100 query spectral neigh-
+bors used to construct the nn_max_K100 feature, we multiply its spectral cosine similarity
+to the query by its molecule’s Morgan Tanimoto similarity to the candidate. The largest
+product gives joint_spec_max. We also retrieve the 20 training molecules that are most
+structurally similar to each candidate. For each such molecule, we retain the highest query
+similarity among its reference spectra and multiply it by the molecule’s Tanimoto similar-
+ity to the candidate. We summarize these products by their maximum (joint_mol_max),
+the mean of the three largest values (joint_mol_top3), and a weighted mean using the
+candidate–reference Tanimoto similarities as weights (joint_mol_wmean).
+9
+
+
+Annotation scores.
+FLARE,17 ICEBERG,12 and JESTR16 each contribute a candidate-
+level score, based on peak-to-substructure alignment, spectrum simulation, and contrastive
+spectrum–molecule embeddings, respectively. The models are trained on relevant bench-
+mark’s training set. For ICEBERG, we use the released ICEBERG 2.1 msg_all models.
+Each candidate is scored by spectral entropy similarity35 using the query adduct and ob-
+served collision energy, with a fixed 30 eV default when energy is missing.
+MS-AGG Ranking Models
+We develop four MS-AGG variants that differ in their architectures and training objectives.
+All models use pairwise or listwise learning objectives that account for the relative rankings of
+candidates within each query. The linear pairwise ranker learns feature weights by comparing
+target-matching and non-matching candidates from the same query. The multilayer percep-
+tron (MLP) is a neural network that learns nonlinear relationships between candidate-level
+features to predict a ranking score for each candidate. The MLP is trained using a query-wise
+softmax cross-entropy loss, which converts candidate scores into a probability distribution
+over the candidates for each query and penalizes the model when it assigns low probability
+to the correct molecular structure. This encourages the model to assign higher scores to the
+correct structure relative to competing candidates.
+LambdaMART36,37 is a gradient-boosted tree ensemble that learns to rank candidates
+through pairwise comparisons.
+These comparisons are weighted according to how much
+swapping the positions of two candidates would change normalized discounted cumulative
+gain (NDCG), a ranking metric that rewards placing relevant candidates near the top of
+the list. Consequently, LambdaMART emphasizes correcting ranking errors that affect the
+highest-ranked candidates.
+We implement LambdaMART using LightGBM, a gradient-
+boosting framework that provides the lambdarank objective.
+YetiRank38,39 is also a gradient-boosted tree ensemble that learns to rank candidates
+through pairwise comparisons. Unlike LambdaMART, which weights candidate pairs ac-
+10
+
+
+cording to their effect on NDCG, YetiRank samples possible candidate orderings to estimate
+the importance of different pairwise comparisons. These weights guide the model toward
+correcting ranking errors that are more consequential for the overall ranking. We imple-
+ment YetiRank using CatBoost, a gradient-boosting framework that provides the YetiRank
+objective in its default Classic mode.
+All four models use the same candidate-level features and produce one score per can-
+didate. The constituent annotation models remain fixed, and only the parameters of the
+aggregation models are learned. For each candidate setting, we fit all models on the same
+90% of benchmark validation queries and select the model with the highest Hit@1 on the
+remaining 10%. For validation, we use average candidate scores across four runs using dif-
+ferent seeds for each of the models. We evaluate the selected model on the independent test
+set. Implementation details are provided in Section S1.1.
+Baseline Aggregation Models
+We evaluate two types of aggregation baselines: pointwise learned aggregation and fixed-
+rule aggregation. These baselines allow us to assess the benefits of learning the aggregation
+function and of optimizing relative candidate rankings within each query.
+For learned pointwise aggregation, we use logistic regression with the same input features
+and training queries as the MS-AGG rankers. The model learns feature weights by minimiz-
+ing binary cross-entropy to distinguish target-matching from non-matching candidates. At
+inference, candidates within each query are ranked by their predicted scores. Unlike the MS-
+AGG rankers, pointwise logistic regression learns an aggregation function without explicitly
+optimizing relative candidate rankings during training.
+For fixed-rule aggregation, we consider previously used methods,24,26 which rely on can-
+didate ranks rather than scores. Rank product multiplies each candidate’s ranks across the
+input features, with lower products indicating better aggregate rankings. Reciprocal rank
+fusion sums the inverse of each candidate’s rank plus a fixed constant across input features,
+11
+
+
+with higher sums indicating better aggregate rankings. Borda count aggregates rankings by
+assigning points to candidates according to their positions in each ranking.
+To evaluate an alternative that retains information about score magnitudes, we use z-
+mean aggregation, which averages standardized candidate-level features with equal weights.
+We consider two standardization approaches. Within-pool z-mean standardizes each feature
+relative to the scores of competing candidates for the same query, emphasizing how strongly
+a candidate stands out within its pool. In contrast, global z-mean uses statistics estimated
+across validation candidates, placing feature scores on a common scale across queries. All
+such baseline approaches can produce different rankings because they change the relative
+contributions of individual features to the aggregated score. Further implementation details
+are provided in Section S1.2.
+Evaluation Metrics
+We report Hit@k for k ∈{1, 5, 20}, and MCES@1. Hit@k is the fraction of queries for which
+the target structure occurs among the first k candidates. The primary retrieval results use
+2D-connectivity identity, determined by the first block of the InChIKey. MCES@1 measures
+the structural distance between the top-ranked candidate and the target structure, with
+smaller values indicating greater structural similarity.
+Results
+Benchmark Datasets and Candidate Sets
+We evaluate MS-AGG across five candidate-pool settings (Table S1) on MassSpecGym and
+Spectraverse: database-derived mass- and formula-based pools and generated same-formula
+decoys. The decoy pools complement database-derived candidates, whose distribution can
+differ from that of molecules with experimental spectra.26,40
+12
+
+
+MassSpecGym provides mass- and formula-based pools for 17,556 test spectra. We con-
+struct same-formula decoy pools using a character-level chemical-language model (CLM)41
+trained on MassSpecGym training structures, supplementing our generated candidates with
+released Spectraverse CLM candidates.26 Formula matching and 2D deduplication yield de-
+coy pools for 16,812 test spectra. In the mass-based setting, FLARE and the five formula-
+dependent derived features receive formulas predicted by the MIST-CF checkpoint42 released
+with MassSpecGym v1.5.40 The predicted formula matches the target formula for 9,495 of
+the 17,556 test queries (54.1%). All three settings use at most 256 candidates per spectrum.
+Spectraverse provides two formula-restricted settings: PubChem-derived pools with up to
+32,280 candidates per spectrum, and released CLM-generated decoy pools.26,31 We evaluate
+spectra whose target is present in the pool: 46,042 test spectra for PubChem and 45,132 for
+CLM decoys.
+The reference libraries contain benchmark training spectra and, for MassSpecGym, addi-
+tional spectra from MSnLib.43 Both benchmarks use 16 derived features and the benchmark-
+specific FLARE and JESTR scores. ICEBERG is excluded from Spectraverse benchmark
+evaluations because its training structures match 36.6 % of the Spectraverse target struc-
+tures. For MassSpecGym formula pools, FLARE and JESTR results were taken from their
+respective publications; the published JESTR evaluation covers 17,368 spectra rather than
+the full 17,556. Additional dataset analyses are provided in Section S2.
+MS-AGG Outperforms Individual Annotation Tools
+All four MS-AGG rankers outperform the strongest individual annotation tool in Hit@1
+across all five candidate-pool settings (Table 2). For example, on MassSpecGym formula-
+restricted pools, the linear pairwise ranker achieves 46.25 ± 0.02% Hit@1, compared with
+35.94% for ICEBERG. On Spectraverse PubChem pools, the MLP achieves 41.73 ± 0.42%
+Hit@1, compared with 18.74% for FLARE.
+No single aggregation architecture performs best across all candidate-pool settings. While
+13
+
+
+the MLP achieves the highest Hit@1 on both Spectraverse candidate pools, the linear pairwise
+ranker achieves the highest Hit@1 (49.88±0.06%) and the lowest MCES@1 on MassSpecGym
+CLM decoys. The strong performance of the linear pairwise ranker indicates that nonlinear
+aggregation is not always necessary to achieve competitive retrieval performance. These dif-
+ferences motivate selecting the aggregation model separately for each candidate-pool setting.
+The validation-selected models, indicated by a dagger in Table 2, consistently outper-
+form the strongest individual annotation tool across all five settings, demonstrating that
+validation-based model selection yields reliable improvements across diverse candidate pools.
+Additional analyses, including statistical comparisons, performance across ionization modes
+and adducts, and cross-dataset feature transfer, are provided in Section S4.
+14
+
+
+Table 2: Learned Aggregation Methods Outperform Individual Annotation Tools.
+Method
+Hit@1 (%) ↑
+Hit@5 (%) ↑
+Hit@20 (%) ↑
+MCES@1 ↓
+MassSpecGym, mass-based pools (n = 17,556)
+FLARE 17
+24.72
+46.72
+65.78
+18.50
+ICEBERG 12
+46.15
+61.53
+72.25
+15.79
+JESTR 16
+9.14
+24.34
+44.29
+23.00
+MS-AGG
+Linear pairwise
+53.31 ± 0.02
+75.05 ± 0.03
+87.97 ± 0.01
+9.93 ± 0.01
+MLP
+54.66 ± 0.61
+75.77 ± 0.27
+88.44 ± 0.23
+9.46 ± 0.07
+YetiRank
+54.26 ± 0.11
+76.05 ± 0.11
+89.09 ± 0.12
+8.85 ± 0.03
+LambdaMART†
+52.45 ± 0.34
+74.88 ± 0.23
+89.03 ± 0.04
+9.16 ± 0.15
+MassSpecGym, formula pools (n = 17,556)
+FLARE
+22.66
+50.00
+75.15
+9.00
+ICEBERG
+35.94
+59.60
+78.29
+6.48
+JESTR
+11.85
+32.95
+61.46
+11.68
+MS-AGG
+Linear pairwise
+46.25 ± 0.02
+72.57 ± 0.05
+89.24 ± 0.01
+5.11 ± 0.00
+MLP
+46.31 ± 0.90
+72.89 ± 0.58
+88.50 ± 0.52
+4.99 ± 0.14
+YetiRank
+47.33 ± 0.07
+72.82 ± 0.28
+88.38 ± 0.06
+4.96 ± 0.01
+LambdaMART†
+46.98 ± 0.21
+73.07 ± 0.19
+88.21 ± 0.16
+4.93 ± 0.03
+MassSpecGym, CLM decoys (n = 16,812)
+FLARE
+20.01
+44.63
+66.41
+11.08
+ICEBERG
+42.68
+62.37
+76.75
+7.37
+JESTR
+9.59
+24.79
+45.78
+13.54
+MS-AGG
+Linear pairwise
+49.88 ± 0.06
+69.37 ± 0.01
+81.53 ± 0.02
+6.46 ± 0.01
+MLP
+49.05 ± 0.50
+69.31 ± 0.38
+82.31 ± 0.47
+6.59 ± 0.06
+YetiRank†
+46.00 ± 0.55
+67.38 ± 0.45
+82.27 ± 0.42
+6.86 ± 0.10
+LambdaMART
+42.96 ± 0.27
+64.74 ± 0.34
+80.52 ± 0.22
+7.52 ± 0.04
+Spectraverse, PubChem (n = 46,042)
+FLARE
+18.74
+44.55
+68.76
+6.93
+JESTR
+5.69
+17.78
+39.02
+12.73
+MS-AGG
+Linear pairwise
+34.47 ± 1.86
+61.56 ± 2.03
+80.43 ± 0.71
+4.93 ± 0.11
+MLP†
+41.73 ± 0.42
+66.62 ± 0.18
+82.66 ± 0.27
+4.50 ± 0.02
+YetiRank
+31.94 ± 0.24
+58.60 ± 0.19
+78.91 ± 0.25
+5.20 ± 0.03
+LambdaMART
+32.39 ± 0.15
+60.02 ± 0.39
+80.40 ± 0.16
+5.13 ± 0.02
+Spectraverse, CLM decoys (n = 45,132)
+FLARE
+13.78
+30.77
+47.96
+8.08
+JESTR
+3.44
+11.43
+23.43
+10.79
+MS-AGG
+Linear pairwise
+29.00 ± 0.02
+49.99 ± 0.03
+67.07 ± 0.05
+5.57 ± 0.00
+MLP†
+39.88 ± 0.66
+60.48 ± 1.03
+74.46 ± 0.99
+4.90 ± 0.08
+YetiRank
+34.02 ± 0.09
+55.40 ± 0.04
+70.75 ± 0.09
+5.24 ± 0.01
+LambdaMART
+33.60 ± 0.33
+56.05 ± 0.14
+72.32 ± 0.13
+5.23 ± 0.03
+Learned-ranker results are mean ± sample standard deviation across four seeds. † indicates the model selected by highest
+held-out validation Hit@1. Higher Hit@k and lower MCES@1 indicate better performance. Bold entries indicate the best
+test value.
+15
+
+
+MS-AGG Outperforms Aggregation Baselines
+We next compared MS-AGG against fixed-rule aggregation methods and a learned pointwise
+logistic regression baseline across the five candidate-pool settings (Table 3). Among the fixed
+rules, global z-mean achieved the best performance across nearly all settings and evaluation
+metrics, followed generally by within-pool z-mean and rank product. Rank product consis-
+tently outperformed reciprocal rank fusion and Borda count, with Borda count yielding the
+lowest performance. Global z-mean improved Hit@1 over within-pool z-mean by 0.70–2.96
+percentage points across the five settings.
+Pointwise logistic regression outperformed all fixed aggregation rules across all four met-
+rics in four of the five candidate-pool settings, demonstrating the benefits of learning an
+aggregation function. However, it underperformed global z-mean across all four metrics on
+Spectraverse CLM decoys and failed to improve upon the strongest individual annotation
+tool in Hit@1 in two of the five settings.
+All four MS-AGG rankers outperformed every aggregation baseline across all five
+candidate-pool settings and all four reported metrics.
+The highest-performing MS-AGG
+rankers improved Hit@1 over the strongest aggregation baseline by 6.95–16.70 percentage
+points across the five settings. Even the weakest MS-AGG ranker exceeded the strongest
+aggregation baseline by at least 0.58 percentage points in Hit@1 across the five settings.
+Consistent improvements were also observed in Hit@5, Hit@20, and MCES@1. These results
+highlight the benefits of explicitly optimizing relative candidate rankings during aggregation
+learning.
+16
+
+
+Table 3: Fixed and learned aggregation across five candidate-pool settings.
+Method
+Hit@1 (%) ↑
+Hit@5 (%) ↑
+Hit@20 (%) ↑
+MCES@1 ↓
+MassSpecGym, mass-based pools (n = 17,556)
+Global z-mean
+30.68
+51.07
+71.65
+14.75
+Within-pool z-mean
+29.98
+50.56
+70.63
+15.25
+Rank product 26
+27.65
+49.18
+69.48
+15.43
+RRF (k = 60) 44
+24.19
+45.14
+66.11
+15.81
+Borda count
+20.51
+39.97
+60.96
+16.47
+Pointwise logistic
+40.53
+67.12
+85.00
+13.08
+MS-AGG (worst–best)
+52.45–54.66
+74.88–76.05
+87.97–89.09
+9.93–8.85
+MassSpecGym, formula pools (n = 17,556)
+Global z-mean
+30.37
+50.30
+70.89
+8.84
+Within-pool z-mean
+27.81
+47.24
+67.54
+9.52
+Rank product
+26.20
+46.72
+66.62
+9.93
+RRF (k = 60)
+22.99
+42.80
+63.51
+10.01
+Borda count
+20.97
+39.34
+60.13
+10.10
+Pointwise logistic
+40.38
+67.45
+85.25
+6.38
+MS-AGG (worst–best)
+46.25–47.33
+72.57–73.07
+88.21–89.24
+5.11–4.93
+MassSpecGym, CLM decoys (n = 16,812)
+Global z-mean
+26.05
+45.05
+63.36
+10.33
+Within-pool z-mean
+25.05
+44.25
+63.38
+10.54
+Rank product
+22.22
+42.84
+62.18
+10.92
+RRF (k = 60)
+19.29
+38.59
+58.95
+11.24
+Borda count
+17.04
+35.18
+55.21
+11.44
+Pointwise logistic
+33.18
+58.14
+75.64
+9.23
+MS-AGG (worst–best)
+42.96–49.88
+64.74–69.37
+80.52–82.31
+7.52–6.46
+Spectraverse, PubChem (n = 46,042)
+Global z-mean
+29.44
+54.90
+73.39
+5.87
+Within-pool z-mean
+26.48
+52.64
+71.61
+6.32
+Rank product
+26.50
+52.89
+71.82
+6.25
+RRF (k = 60)
+25.06
+51.33
+70.87
+6.30
+Borda count
+21.37
+45.08
+64.97
+6.69
+Pointwise logistic
+31.36
+57.68
+77.82
+5.45
+MS-AGG (worst–best)
+31.94–41.73
+58.60–66.62
+78.91–82.66
+5.20–4.50
+Spectraverse, CLM decoys (n = 45,132)
+Global z-mean
+25.93
+47.94
+63.58
+6.17
+Within-pool z-mean
+24.01
+46.09
+61.93
+6.49
+Rank product
+23.93
+46.15
+62.84
+6.50
+RRF (k = 60)
+23.05
+44.30
+61.12
+6.57
+Borda count
+18.41
+37.21
+53.15
+6.99
+Pointwise logistic
+22.98
+42.41
+59.63
+6.35
+MS-AGG (worst–best)
+29.00–39.88
+49.99–60.48
+67.07–74.46
+5.57–4.90
+Each non-MS-AGG method combines all 19 MassSpecGym features or all 18 Spectraverse features. MS-AGG ranges span
+the four MS-AGG ranker means in Table 2. Bold indicates the best MS-AGG performance, and underlining indicates the
+best non-MS-AGG performance for each metric and candidate-pool setting.
+17
+
+
+Derived Features Add Predictive Information Beyond Annotation
+Scores
+To investigate the sources of improvement in MS-AGG, we systematically evaluated the
+predictive contributions of derived features beyond annotation scores, the effectiveness of
+different aggregation methods in exploiting these features, and the relative contributions of
+individual annotation tools to retrieval performance.
+We investigated whether the derived features provide additional information that im-
+proves retrieval. We fit a range of models using only the three annotation scores, only the 16
+derived features, and all 19 features on the MassSpecGym formula pools (Table 4). When
+used independently, the annotation scores achieve higher Hit@1 than the derived features
+across all four aggregation methods. The best annotation-score-only result is 40.72 ± 0.01 %
+Hit@1, compared with 24.91 % for the best derived-feature-only result. Combining the two
+feature groups increases LambdaMART’s Hit@1 to 46.98 ± 0.21 %, an improvement of 9.05
+percentage points over its annotation scores alone. The molecule-clustered 95% confidence
+interval for this improvement is [6.23, 12.81] percentage points (Table S3), providing evidence
+that the derived features contain information complementary to the annotation scores. The
+linear pairwise ranker shows a similar improvement, with Hit@1 increasing from 40.72%
+using annotation scores alone to 46.25% using all 19 features, a gain of 5.53 percentage
+points. This demonstrates that the additional information provided by the derived features
+can also be exploited by a linear ranking model, without requiring nonlinear aggregation.
+This suggests that the relative effectiveness of linear and nonlinear aggregation depends on
+the available feature set: the linear pairwise ranker’s stronger performance with only three
+annotation scores may reflect its ability to learn a simple, stable weighting of these sig-
+nals, whereas LambdaMART’s more flexible tree-based model may be less effective in this
+low-dimensional setting.
+However, the presence of complementary information does not guarantee improved re-
+trieval. Both fixed z-mean aggregation methods perform worse when derived features are
+18
+
+
+included: Hit@1 decreases from 36.30 % to 30.37 % for global z-mean and from 36.98 % to
+27.81 % for within-pool z-mean. Thus, while the derived features improve both linear and
+nonlinear learned rankers, equally weighted aggregation fails to exploit their additional in-
+formation. These findings indicate that the benefit of derived features depends not only on
+their informativeness but also on how their contributions are learned and combined.
+Table 4: Contribution of annotation scores and derived features to molecular retrieval on
+MassSpecGym formula pools, measured by Hit@1 (%).
+Method
+Annotation scores (3)
+Derived features (16)
+All 19
+LambdaMART
+37.93 ± 1.71
+24.05 ± 0.29
+46.98 ± 0.21
+Linear Pairwise ranker
+40.72 ± 0.01
+24.62 ± 0.03
+46.25 ± 0.02
+Global z-mean
+36.30
+24.91
+30.37
+Within-pool z-mean
+36.98
+23.80
+27.81
+Having established that the annotation scores and derived features provide complemen-
+tary information, we next examined whether all three annotation tools contribute equally to
+the learned combination. To examine how individual annotation tools contribute to learned
+aggregation, we evaluated LambdaMART with the 16 derived features together with FLARE,
+ICEBERG, and JESTR scores individually and in combination (Table 5). ICEBERG pro-
+vides the largest individual gain, increasing mean Hit@1 from 24.05 ± 0.29 % with derived
+features alone to 44.60 ± 0.38 %.
+Adding FLARE alongside ICEBERG further increases
+Hit@1 to 47.03 ± 0.14 %, indicating that the two annotation scores provide complementary
+information. Including JESTR yields a similar Hit@1 of 46.98±0.21 %, a difference of −0.05
+percentage points (95% CI [−0.31, 0.21]; Table S3). Adding JESTR produces only small
+changes in Hit@5 (72.96% to 73.07%), Hit@20 (88.07% to 88.21%), and MCES@1 (4.95 to
+4.93). These results suggest that ICEBERG provides the strongest individual annotation sig-
+nal in this setting, while FLARE contributes additional information that improves retrieval.
+19
+
+
+Table 5: Contribution of individual annotation-tool scores and their combinations to molec-
+ular retrieval on MassSpecGym formula pools, measured by Hit@1, Hit@5, Hit@20 (%), and
+MCES@1
+Annotation scores added
+Hit@1 (%)
+Hit@5 (%)
+Hit@20 (%)
+MCES@1
+None (derived features only)
+24.05 ± 0.29
+39.97 ± 0.29
+59.07 ± 0.07
+9.59 ± 0.04
++ FLARE
+32.17 ± 0.12
+56.58 ± 0.06
+78.36 ± 0.08
+7.83 ± 0.02
++ ICEBERG
+44.60 ± 0.38
+67.15 ± 0.24
+82.53 ± 0.11
+5.41 ± 0.02
++ JESTR
+24.44 ± 0.30
+42.98 ± 0.29
+63.90 ± 0.33
+9.39 ± 0.02
++ FLARE + ICEBERG
+47.03 ± 0.14
+72.96 ± 0.10
+88.07 ± 0.22
+4.95 ± 0.02
++ FLARE + JESTR
+32.33 ± 0.28
+57.09 ± 0.18
+79.04 ± 0.17
+7.75 ± 0.02
++ ICEBERG + JESTR
+44.44 ± 0.56
+67.98 ± 0.40
+83.54 ± 0.54
+5.42 ± 0.09
++ ICEBERG + FLARE + JESTR
+46.98 ± 0.21
+73.07 ± 0.19
+88.21 ± 0.16
+4.93 ± 0.03
+Values are mean ± sample standard deviation across four independent runs. Bold marks the highest mean
+Hit rate or lowest mean MCES@1.
+Query 10512 | 65 candidates
+MS-AGG
+Target rank: 1
+FLARE
+Target rank: 2
+ICEBERG
+Target rank: 2
+JESTR
+Target rank: 3
+Query 4551 | 249 candidates
+MS-AGG
+Target rank: 1
+FLARE
+Target rank: 155
+ICEBERG
+Target rank: 110
+JESTR
+Target rank: 96
+Query 1461 | 255 candidates
+MS-AGG
+Target rank: 1
+FLARE
+Target rank: 232
+ICEBERG
+Target rank: 3
+JESTR
+Target rank: 253
+A Near the top
+B Consistently low
+C Disagreement
+Figure 2: Representative examples of molecular retrieval improved by learned aggregation
+over any individual feature’s ranking. (A) the target ranks near the top for several features
+but is not ranked first by any; (B) the target consistently receives relatively low rankings
+across features; and (C) individual features assign substantially different ranks to the target.
+MS-AGG combines these complementary signals to recover the correct molecular structure.
+20
+
+
+Learned Aggregation Recovers Missed Targets but Leaves Opportu-
+nities for Further Improvement
+Aggregation can recover target structures that no individual input feature ranks first. On
+MassSpecGym formula pools, the four-run LambdaMART score ensemble recovers 426 such
+queries (2.4 % of test spectra), spanning 251 molecular identities. These cases show that
+combining candidate-level features and scores can identify the target even when every indi-
+vidual feature favors another candidate. Figure 2 provides illustrative examples of MS-AGG
+recovering the target when the annotation tools place the target near the top (A), consis-
+tently low (B), or at widely different ranks (C). In case (B), FLARE, ICEBERG and JESTR
+rank the target 155th, 110th, and 96th among 249 candidates, yet MS-AGG ranks it first.
+Although learned aggregation improves overall molecular retrieval, these successes raise a
+broader question: how effectively does aggregation exploit the predictive information avail-
+able across individual input features? To investigate this, we compared MS-AGG against
+a retrospective feature-selection oracle that selects, for each query, the individual feature
+assigning the highest rank to the known target structure. This oracle represents the max-
+imum performance achievable by selecting among the 19 individual feature rankings on a
+query-by-query basis, rather than a deployable retrieval method.
+Across the 17,556 MassSpecGym formula-pool queries, both MS-AGG and the oracle
+correctly ranked the target first for 7,873 queries (44.8%), while the oracle alone succeeded
+for 3,737 queries (21.3%). Neither succeeded for 5,520 queries (31.4%). Overall, the oracle
+achieved 66.1% Hit@1, compared with 47.3% for MS-AGG.
+These findings reveal both the potential and limitations of learned aggregation. While
+MS-AGG can recover targets missed by every individual feature, it does not consistently
+preserve the target predictions available from individual features. The gap relative to the
+retrospective oracle highlights opportunities to better exploit the information distributed
+across annotation scores and derived features, potentially through aggregation methods that
+adapt to the reliability and agreement of individual signals across candidate pools.
+21
+
+
+Conclusion
+Our work provides two contributions: (1) a ranking-based framework for learning to ag-
+gregate molecular annotation scores and features by explicitly optimizing relative candidate
+rankings; and (2) the development of derived features that capture predictive information
+from molecular fingerprints and spectrum–structure reference neighborhoods not explicitly
+represented by existing annotation tools. Across all candidate-pool settings on the MassSpec-
+Gym and Spectraverse benchmarks, all MS-AGG rankers outperform the strongest individ-
+ual annotation tool and all aggregation baselines across all evaluation metrics. Comparisons
+with pointwise logistic regression demonstrate the advantages of explicitly optimizing rela-
+tive candidate rankings over learning an aggregation function through independent candidate
+predictions. Ablation studies further establish the value of the derived features and the im-
+portance of learning how to combine them with annotation scores. Query-level analyses
+further demonstrate that MS-AGG can recover target structures missed by every individual
+feature, while the gap relative to a retrospective feature-selection oracle reveals opportunities
+to better exploit complementary predictive information. As agentic AI systems increasingly
+facilitate the execution of multiple scientific tools,24,45 learned aggregation methods such as
+MS-AGG could provide specialized computational skills for integrating the predictions of
+complementary annotation tools. Our findings underscore the importance of learned aggre-
+gation in realizing the full potential of these emerging workflows.
+As agentic AI systems increasingly facilitate the execution of multiple annotation tools,24
+learned aggregation methods such as MS-AGG could provide specialized computational skills
+for integrating their predictions. Our findings underscore the importance of learned aggre-
+gation in realizing the full potential of these emerging workflows.
+Future work could move beyond the current set of hand-crafted derived features by learn-
+ing feature representations directly from annotation scores, candidate molecular structures,
+and their relationships. Such representations could capture nonlinear interactions and pat-
+terns of agreement or disagreement among annotation tools that are not explicitly encoded
+22
+
+
+in the current feature set. Another important direction is learning aggregation models that
+generalize across datasets. Our exploratory cross-dataset analyses suggest that the predic-
+tive utility of individual features varies across datasets, limiting the direct transferability of
+learned aggregation models across datasets. Future work could investigate transfer learn-
+ing and domain adaptation strategies that capture shared predictive relationships while
+accommodating dataset-specific differences in feature effectiveness. Additional experimen-
+tal information, including retention time, ion mobility, and spectra acquired under different
+fragmentation conditions, could further enrich these learned representations and improve
+molecular retrieval.
+Data and Code Availability
+The MS-AGG code and reproducibility materials have been assembled for release
+(https://github.com/HassounLab/MS-AGG). They include training and evaluation code,
+model configurations, candidate-level features, predictions, and a manifest linking these
+files to the reported analyses. MassSpecGym and Spectraverse are available through their
+publications.30,31
+Supporting Information
+Section S1 describes the implementation and selection of MS-AGG rankers and the imple-
+mentation of fixed-rule and learned pointwise aggregation baselines. Section S2 describes
+the benchmark datasets, candidate pools. Section S3 describes structural overlap between
+training and test sets. Section S4 reports statistical comparisons, retrieval results by ion-
+ization mode and adduct, and analyses of annotation-score aggregation, and cross-dataset
+transfer.
+23
+
+
+Acknowledgments
+The authors thank the Tufts University High-Performance Computing cluster for computa-
+tional resources and the developers of the public data sets and model implementations used
+in this work. Generative AI tools were used during manuscript preparation to suggest prose
+and formatting edits. The authors reviewed the resulting text and take responsibility for the
+experiments, numerical results, interpretations, and final manuscript.
+Notes
+The authors declare no competing financial interest.
+Funding
+Research reported in this publication was supported by the National Institute of General
+Medical Sciences of the National Institutes of Health under award number R35GM148219.
+The content is solely the responsibility of the authors and does not necessarily represent the
+official views of the NIH.
+References
+(1) Theodoridis, G.; Fiehn, O.; Holčapek, M.; Goodacre, R.; Raftery, D.; Plumb, R.;
+Ebbels, T. M. D.; Witting, M.; Gika, H.; Wilson, I. D. What’s in a Name? Metabo-
+lite Identification: Challenges and Pitfalls in Untargeted Metabolomics. Metabolomics
+2026, 22, 22.
+(2) Houriet, J. et al. Multilaboratory Untargeted Mass Spectrometry Metabolomics Col-
+laboration to Identify Bottlenecks and Comprehensively Annotate A Single Dataset.
+Analytical Chemistry 2025, 97, 16110–16122.
+24
+
+
+(3) Hoffmann, M. A.; Nothias, L.-F.; Ludwig, M.; Fleischauer, M.; Gentry, E. C.; Wit-
+ting, M.; Dorrestein, P. C.; Dührkop, K.; Böcker, S. High-confidence structural anno-
+tation of metabolites absent from spectral libraries. Nature Biotechnology 2022, 40,
+411–421.
+(4) Bittremieux, W.; Wang, M.; Dorrestein, P. C. The critical role that spectral libraries
+play in capturing the metabolomics community knowledge. Metabolomics 2022, 18, 94.
+(5) Heinonen, M.; Shen, H.; Zamboni, N.; Rousu, J. Metabolite Identification and Molecu-
+lar Fingerprint Prediction through Machine Learning. Bioinformatics 2012, 28, 2333–
+2341.
+(6) Dührkop, K.; Shen, H.; Meusel, M.; Rousu, J.; Böcker, S. Searching Molecular Structure
+Databases with Tandem Mass Spectra Using CSI:FingerID. Proceedings of the National
+Academy of Sciences 2015, 112, 12580–12585.
+(7) Goldman, S.; Wohlwend, J.; Stražar, M.; Haroush, G.; Xavier, R. J.; Coley, C. W.
+Annotating Metabolite Mass Spectra with Domain-Inspired Chemical Formula Trans-
+formers. Nature Machine Intelligence 2023, 5, 965–979.
+(8) Bushuiev, R.; Bushuiev, A.; Samusevich, R.; Brungs, C.; Sivic, J.; Pluskal, T. Self-
+supervised learning of molecular representations from millions of tandem mass spectra
+using DreaMS. Nature Biotechnology 2026, 44, 630–640.
+(9) Ruttkies, C.; Schymanski, E. L.; Wolf, S.; Hollender, J.; Neumann, S. MetFrag Re-
+launched: Incorporating Strategies Beyond In Silico Fragmentation. Journal of Chem-
+informatics 2016, 8, 3.
+(10) Wang, F.; Liigand, J.; Tian, S.; Arndt, D.; Greiner, R.; Wishart, D. S. CFM-ID 4.0:
+More Accurate ESI-MS/MS Spectral Prediction and Compound Identification. Analyt-
+ical Chemistry 2021, 93, 11692–11700.
+25
+
+
+(11) Li, X.; Zhou Chen, Y.; Kalia, A.; Zhu, H.; Liu, L.-p.; Hassoun, S. An Ensemble Spectral
+Prediction (ESP) Model for Metabolite Annotation. Bioinformatics 2024, 40, btae490.
+(12) Goldman, S.; Li, J.; Coley, C. W. Generating Molecular Fragmentation Graphs with
+Autoregressive Neural Networks. Analytical Chemistry 2024, 96, 3419–3428.
+(13) Young, A.; Wang, F.; Wishart, D. S.; Wang, B.; Greiner, R.; Röst, H. FraGNNet:
+A Deep Probabilistic Model for Tandem Mass Spectrum Prediction. Transactions on
+Machine Learning Research 2025,
+(14) Nowatzky, Y.; Russo, F. F.; Lisec, J.; Kister, A.; Reinert, K.; Muth, T.; Benner, P.
+FIORA: Local neighborhood-based prediction of compound mass spectra from single
+fragmentation events. Nature Communications 2025, 16, 2298.
+(15) Wang, R.-X.; Wang, R.; Coley, C. W. GLACIER: Rethinking Mass Spectrum Prediction
+as an Object Detection Problem. arXiv preprint arXiv:2606.29161 2026, NeurIPS 2026;
+arXiv version 2, 5 October 2026.
+(16) Kalia, A.; Zhou Chen, Y.; Krishnan, D.; Hassoun, S. JESTR: Joint Embedding
+Space Technique for Ranking Candidate Molecules for the Annotation of Untargeted
+Metabolomics Data. Bioinformatics 2025, 41, btaf354.
+(17) Chen, Y. Z.; Rushing, B.; Hassoun, S. FLARE: Fine-grained Learning for Alignment
+of Spectra-Molecule Representation Enhances Metabolite Annotation. bioRxiv 2026,
+Preprint.
+(18) Zhou Chen, Y.; Hassoun, S. Learning from All Views: A Multiview Contrastive Frame-
+work for Metabolite Annotation. Analytical Chemistry 2026, 98, 6598–6606.
+(19) Krzakala, P.; Melo, G.; Lançon, C.; Laclau, C.; Flamary, R.; Thévenot, E.; d’Alché
+Buc, F. MSAlign: Aligning Molecule and Mass Spectra Representations for Metabolite
+26
+
+
+Identification. 2026; https://arxiv.org/abs/2605.19752v3, Preprint, version 3, 2
+November 2026.
+(20) Kim, S.; Chen, J.; Cheng, T.; Gindulyte, A.; He, J.; He, S.; Li, Q.; Shoemaker, B. A.;
+Thiessen, P. A.; Yu, B.; Zaslavsky, L.; Zhang, J.; Bolton, E. E. PubChem 2025 update.
+Nucleic Acids Research 2025, 53, D1516–D1525.
+(21) Dührkop, K.; Fleischauer, M.; Ludwig, M.; Aksenov, A. A.; Melnik, A. V.; Meusel, M.;
+Dorrestein, P. C.; Rousu, J.; Böcker, S. SIRIUS 4: a Rapid Tool for Turning Tandem
+Mass Spectra into Metabolite Structure Information. Nature Methods 2019, 16, 299–
+302.
+(22) Xing, S.; Shen, S.; Xu, B.; Li, X.; Huan, T. BUDDY: Molecular Formula Discovery via
+Bottom-Up MS/MS Interrogation. Nature Methods 2023, 20, 881–890.
+(23) Hassanpour, N.; Alden, N.; Menon, R.; Jayaraman, A.; Lee, K.; Hassoun, S. Biological
+filtering and substrate promiscuity prediction for annotating untargeted metabolomics.
+Metabolites 2020, 10, 160.
+(24) Zhou Chen, Y.; Mukadziwashe, B.; Zhang, F.; Hassoun, S. MetaboAnnotate:
+An
+AI-powered Multiagent Framework for Integrating Annotation Tools for Untargeted
+Metabolomics. Analytical Chemistry 2026, 98, 25617–25625.
+(25) Breitling, R.; Armengaud, P.; Amtmann, A.; Herzyk, P. Rank products: a simple, yet
+powerful, new method to detect differentially regulated genes in replicated microarray
+experiments. FEBS Letters 2004, 573, 83–92.
+(26) Gupta, V.; Xu, C.; Herbst, E.; Wang, F.; Wishart, D. S.; Skinnider, M. A. Confronting
+spurious evaluations of computational methods in small molecule mass spectrometry.
+bioRxiv 2026, Preprint, version 2, 14 July 2026.
+27
+
+
+(27) Brouard, C.; Bassé, A.; d’Alché Buc, F.; Rousu, J. Improved Small Molecule Identifica-
+tion through Learning Combinations of Kernel Regression Models. Metabolites 2019,
+9, 160.
+(28) De Waele, G.; Wydmuch, M.; Dembczyński, K.; Kotłowski, W.; Waegeman, W. Small
+molecule retrieval from tandem mass spectrometry: what are we optimizing for? 2026;
+https://arxiv.org/abs/2602.16507v1, Preprint, arXiv:2602.16507, version 1.
+(29) Liu, T.-Y. Learning to rank for information retrieval. Foundations and Trends in In-
+formation Retrieval 2009, 3, 225–331.
+(30) Bushuiev, R.; Bushuiev, A.; de Jonge, N. F.; Young, A.; Kretschmer, F.; Samuse-
+vich, R.; Heirman, J.; Wang, F.; Zhang, L.; Dührkop, K.; others MassSpecGym: A
+Benchmark for the Discovery and Identification of Molecules. Advances in Neural In-
+formation Processing Systems 2024, 37, 110010–110027.
+(31) Gupta, V.; Qiang, H.; Chung, H.-H.; Herbst, E.; Skinnider, M. A. Comprehensive Cura-
+tion and Harmonization of Small-Molecule MS/MS Libraries in Spectraverse. Analytical
+Chemistry 2026, 98, 3934–3943.
+(32) Rogers, D.; Hahn, M. Extended-Connectivity Fingerprints. Journal of Chemical Infor-
+mation and Modeling 2010, 50, 742–754.
+(33) Gedeck, P.; Rohde, B.; Bartels, C. QSAR—How Good Is It in Practice? Comparison
+of Descriptor Sets on an Unbiased Cross Section of Corporate Data Sets. Journal of
+Chemical Information and Modeling 2006, 46, 1924–1936.
+(34) Carhart, R. E.; Smith, D. H.; Venkataraghavan, R. Atom pairs as molecular features in
+structure-activity studies: definition and applications. Journal of Chemical Information
+and Computer Sciences 1985, 25, 64–73.
+28
+
+
+(35) Li, Y.; Kind, T.; Folz, J.; Vaniya, A.; Mehta, S. S.; Fiehn, O. Spectral Entropy Out-
+performs MS/MS Dot Product Similarity for Small-Molecule Compound Identification.
+Nature Methods 2021, 18, 1524–1531.
+(36) Burges, C. J. C. From RankNet to LambdaRank to LambdaMART: An Overview; 2010.
+(37) Ke, G.; Meng, Q.; Finley, T.; Wang, T.; Chen, W.; Ma, W.; Ye, Q.; Liu, T.-Y. Light-
+GBM: A Highly Efficient Gradient Boosting Decision Tree. Advances in Neural Infor-
+mation Processing Systems. 2017.
+(38) Gulin, A.; Kuralenok, I.; Pavlov, D. Winning the Transfer Learning Track of Yahoo!’s
+Learning to Rank Challenge with YetiRank. Proceedings of the Learning to Rank Chal-
+lenge. 2011; pp 63–76.
+(39) Prokhorenkova, L.; Gusev, G.; Vorobev, A.; Dorogush, A. V.; Gulin, A. CatBoost: Un-
+biased Boosting with Categorical Features. Advances in Neural Information Processing
+Systems. 2018.
+(40) Liu, H.; Bushuiev, R.; Lightheart, I.; Manjrekar, M.; Bushuiev, A.; Lederbauer, M.;
+Jozefov, F.; Wang, Y.; Hassoun, S.; Sivic, J.; Taylor, J.; Wang, R.; Healey, D.;
+Pluskal, T.; Coley, C. W. MassSpecGym in the Wild: Uncovering and Correcting Evalu-
+ation Pitfalls in AI-Driven Molecule Discovery. arXiv preprint arXiv:2606.19624 2026,
+Preprint, version 2, 29 October 2026.
+(41) Skinnider, M. A.; Stacey, R. G.; Wishart, D. S.; Foster, L. J. Chemical language models
+enable navigation in sparsely populated chemical space. Nature Machine Intelligence
+2021, 3, 759–770.
+(42) Goldman, S.; Xin, J.; Provenzano, J.; Coley, C. W. MIST-CF: Chemical Formula In-
+ference from Tandem Mass Spectra. Journal of Chemical Information and Modeling
+2024, 64, 2421–2431.
+29
+
+
+(43) Brungs, C.; Schmid, R.; Heuckeroth, S.; Mazumdar, A.; Drexler, M.; Šácha, P.; Dor-
+restein, P. C.; Petras, D.; Nothias, L.-F.; Veverka, V.; others MSnLib: Efficient Gen-
+eration of Open Multi-Stage Fragmentation Mass Spectral Libraries. Nature Methods
+2025, 22, 2028–2031.
+(44) Cormack, G. V.; Clarke, C. L. A.; Büttcher, S. Reciprocal Rank Fusion Outperforms
+Condorcet and Individual Rank Learning Methods. Proceedings of the 32nd Interna-
+tional ACM SIGIR Conference on Research and Development in Information Retrieval.
+2009; pp 758–759.
+(45) M. Bran, A.; Cox, S.; Schilter, O.; Baldassari, C.; White, A. D.; Schwaller, P. Augment-
+ing large language models with chemistry tools. Nature machine intelligence 2024, 6,
+525–535.
+30
+
+
+For Table of Contents Only
+MS/MS
+Candidates
+MS-AGG
+Learned
+aggregator
+Reranked
+1
+2
+3
+Predicted molecular
+fingerprints
+Query-centered
+molecular
+neighborhoods
+Candidate-centered
+spectral neighborhoods
+Joint
+spectrum–structure
+neighborhoods
+Annotation scores
+31
+
+
+Supporting Information
+MS-AGG: Learning to Aggregate Tandem Mass Spectrometry Annotation
+Scores and Features for Improved Molecular Retrieval
+Yinkai Wang, Yan Zhou Chen, and Soha Hassoun
+Department of Computer Science, Tufts University, Medford, MA, USA
+Department of Chemical and Biological Engineering, Tufts University, Medford, MA, USA
+Corresponding author: soha.hassoun@tufts.edu
+S1
+Supplementary Methods
+S1.1
+Implementation of MS-AGG Rankers and Model Selection
+Linear pairwise ranker.
+Features are standardized using validation-candidate means and
+standard deviations. The model uses scikit-learn logistic regression with L2 regularization
+(C = 1), L-BFGS optimization, tolerance 10−4, and a maximum of 2,000 iterations. The
+pairwise model learns to rank target-matching candidates above non-matching candidates
+by training on feature differences between the first target-matching candidate and up to 64
+randomly sampled non-matching candidates from the same query. Each feature difference
+and its negative are assigned labels 1 and 0, respectively. The model is fitted without an
+intercept and ranks candidates using the learned linear score wTx.
+MLP, LambdaMart, and YetiRank.
+The MLP has two 64-unit ReLU hidden layers
+and one scalar output, with listwise softmax cross-entropy, Adam at learning rate 10−3, five
+epochs, and one candidate group per update. For MassSpecGym, the epoch with the highest
+held-out validation NDCG@10 is retained.
+LambdaMART uses a learning rate of 0.03, a maximum of 31 leaves per tree, a maximum
+tree depth of 5, and a minimum of 200 samples per leaf.
+Feature subsampling (70% of
+S-1
+
+
+features per tree), data subsampling (80% of samples every five boosting iterations), and
+L2 regularization (coefficient 1.0) are used to reduce overfitting. Training a 1,000-round
+LambdaMART model required approximately 1–2 minutes on eight CPU threads, excluding
+feature generation. Features were computed separately and cached for reuse across ranking
+models and experimental comparisons.
+YetiRank uses a maximum tree depth of 6 and a learning rate of 0.05. MassSpecGym
+tree rankers use NDCG@10 on held-out validation queries for checkpoint selection, with
+patience 30. Spectraverse YetiRank uses the same stopping criterion with a maximum of
+200 iterations.
+Spectraverse candidate pools can exceed the group-size limits of the tree-based rankers.
+LightGBM’s LambdaRank implementation accepts at most 10,000 rows per query group.
+The final Spectraverse PubChem validation pools contain as many as 42,792 candidates, with
+a 99th percentile of 11,015; evaluable test pools have a median of 338 candidates, a mean of
+1,497, a maximum of 32,280, and a 99th percentile of 13,920. During training, groups above
+the LightGBM limit are reduced to 10,000 candidates. All positive candidates are retained,
+and the remaining positions are sampled uniformly from the negatives. CatBoost uses the
+same procedure with a configured cap of 5,000 rows per training query. Test pools are not
+subsampled. MassSpecGym is unaffected because its groups remain below both limits.
+Within each benchmark validation split, 90% of queries are used for fitting and 10% for
+model selection. The split is made by query rather than molecular identity, so spectra from
+the same molecule may occur in both subsets.
+For MassSpecGym, LambdaMART used
+up to 1,000 boosting rounds for formula and mass-based pools and up to 200 rounds for
+generated-decoy pools, while YetiRank used up to 1,000 rounds across all three settings. For
+Spectraverse, LambdaMART used 200 rounds and YetiRank used up to 200 rounds for both
+candidate-pool settings.
+Among the MS-AGG four models, we select the one with the highest held-out Hit@1.
+Selected models are not refitted on the full validation set. For models trained with four
+S-2
+
+
+seeds, test results report the mean and sample standard deviation across runs.
+S1.2
+Baseline Aggregation Models
+Pointwise logistic regression.
+The pointwise model uses the same scikit-learn logistic
+regression configuration as the linear pairwise ranker. It learns to distinguish candidates
+matching the target structure from non-matching candidates, using balanced class weights
+and an intercept. At inference, candidates within each query are ranked by their predicted
+scores.
+Rank-based aggregation.
+For a query q with candidate set Cq, let sf(c) denote the score
+assigned to candidate c by feature f, and let rf(c) denote its rank in descending order of
+sf(c), with rank 1 being best. The set of features included in a comparison is denoted by F.
+We evaluate rank product, reciprocal rank fusion (RRF), and Borda count. Rank product
+orders candidates by the product of their feature-specific ranks, with smaller products ranked
+first. Equivalently, candidates can be ranked by the negative mean log rank:
+gRP(c) = −1
+|F|
+X
+f∈F
+log rf(c).
+(S1)
+RRF combines feature-specific ranks using a reciprocal-rank kernel with k = 60:
+gRRF(c) =
+X
+f∈F
+1
+60 + rf(c).
+(S2)
+Borda count assigns each candidate points according to the number of candidates ranked
+below it:
+gBorda(c) =
+X
+f∈F
+(|Cq| −rf(c)) .
+(S3)
+Z-score averaging.
+Z-score averaging combines standardized feature scores:
+S-3
+
+
+gz(c) =
+1
+|F|
+X
+f∈F
+sf(c) −µf
+σf
+.
+(S4)
+We consider two normalization conventions. For within-pool z-score averaging, the mean
+and standard deviation are computed separately for each feature within each query’s can-
+didate pool. For global z-score averaging, one mean and standard deviation per feature are
+estimated across all validation candidates and applied to the test pools.
+S2
+Supplementary Dataset Analysis
+S2.1
+Benchmark Datasets and Candidate Sets
+Table S1 summarizes the five benchmark settings, including the number of test spectra used
+for evaluation, unique target structures, and candidate-pool size distributions.
+Table S1: Data sets and candidate-pool statistics.
+Setting
+Test spectra Unique 2D structures Pool size (med/mean/max)
+MassSpecGym, mass-based pools
+17,556
+2,997
+256/254/256
+MassSpecGym, formula pools
+17,556
+2,997
+218/161/256
+MassSpecGym, CLM decoys
+16,812
+2,886
+209/164/256
+Spectraverse, PubChem
+46,042
+4,212
+338/1,497/32,280
+Spectraverse, CLM decoys
+45,132
+4,139
+801/1,678/15,246
+Each benchmark uses the same test split across candidate constructions. Counts include spectra with
+the target structure in the pool; MassSpecGym generated-decoy pools additionally require at least one
+formula-matched decoy.
+Unique 2D structures are counted by the first InChIKey block of the target
+structure. Spectraverse pools are not capped at test time.
+MassSpecGym mass-based pools. We used the original MassSpecGym mass-based can-
+didate lists, with canonicalization and deduplication.S1 The MIST-CF predicted precursor
+formulas replaced the formula in FLARE’s precursor and peak-subformula inputs, the four
+predicted-fingerprint similarities, and the spectral-neighbor fingerprint feature. The remain-
+ing derived features and the frozen ICEBERG and JESTR scores were unchanged. FLARE’s
+structure featurizer could not parse 19 validation and 31 test spectrum–candidate pairs.
+These pairs were excluded from FLARE inference but retained in the evaluation pools, with
+S-4
+
+
+missing FLARE scores set one unit below the lowest valid score in each pool (or zero if none
+was available).
+MassSpecGym formula-constrained pools. The formula-constrained setting uses can-
+didate structures consistent with the reference molecular formula. This setting evaluates
+molecular retrieval when the precursor formula is known, separating candidate ranking from
+precursor-formula prediction. The benchmark candidate pools are capped at 256 structures
+per spectrum.
+MassSpecGym generated-decoy pools. We trained a character-level recurrent-neural-
+network CLMS2 on MassSpecGym training-split structures and sampled new molecules.
+For each test query, we selected generated molecules matching the target formula, or-
+dered them by sampling frequency, and supplemented them with released Spectraverse CLM
+candidatesS3. Candidates were deduplicated by 2D connectivity, excluding the target and
+its stereoisomers from the decoys. We retained up to 255 decoys, prioritizing our generated
+molecules, and added the target structure to form pools of at most 256 candidates. We
+excluded 744 spectra with no remaining decoy, leaving 16,812 test spectra.
+Spectraverse PubChem pools. We used the Spectraverse v1.0.0 spectral datasetS4. Of
+its 46,159 test spectra, 46,042 retained the target structure and at least one alternative
+candidate after requiring the fingerprints needed for feature construction. The remaining
+117 spectra were excluded.
+Spectraverse generated-decoy pools. We matched the 46,042 retained test queries to
+the released Spectraverse v1.0.2 generated-decoy pools using canonical target SMILES. S3,S5
+We added the target structure and removed duplicate canonical-SMILES strings. The 910
+queries without any available non-target candidate were excluded, leaving 45,132 queries.
+S-5
+
+
+S3
+Structural overlap between training and test sets
+Overlap between the training structures of constituent annotation models and benchmark
+test molecules could inflate retrieval performance and affect comparisons among models
+trained on different corpora. We therefore assessed exact structural overlap using canonical
+SMILES and near-overlap using Morgan fingerprints (radius 2, 4096 bits; Tanimoto similarity
+≥0.95).
+For ICEBERG, we compared the 25,046 unique training structures from MassSpecGym
+against the 4,212 Spectraverse test reference structures, finding 36.56% exact overlap and
+53.23% near-overlap. Given the substantial exact overlap, ICEBERG was excluded from
+Spectraverse evaluation. In contrast, FLARE and JESTR used benchmark-specific train-
+ing corpora with no exact training–test overlap; their shared Spectraverse training corpus
+exhibited 24.43% near-overlap.
+Using 2D-connectivity identity instead of canonical SMILES identified six additional
+overlapping structures between Spectraverse training and test target structures, affecting
+50 PubChem-pool and 38 decoy-pool spectra. Excluding these spectra did not change the
+ordering of the learned rankers.
+S4
+Supplementary Results
+S4.1
+Statistical Significance of Retrieval Improvements
+We assessed paired differences in Hit@1 between the validation-selected MS-AGG models
+and the strongest individual annotation scores and within-pool z-mean across five benchmark
+settings (Table S2). The within-pool z-mean was selected as a fixed-rule baseline because it
+combines standardized feature scores without learned weights, providing a direct comparison
+with learned aggregation. All comparisons used matched test queries and predictions from
+fitted models without retraining. Statistical significance was assessed using paired sign-flip
+S-6
+
+
+tests with 10,000 random draws at the molecule level and a plus-one correction for p-values.
+The test evaluates whether the observed difference could arise under the null hypothesis of
+no systematic performance difference by randomly swapping the two methods’ results for
+each target molecule and comparing the resulting differences with the observed difference.
+Across the five settings, MS-AGG improved Hit@1 by 3.32–26.10 percentage points over
+the strongest individual annotation score and by 15.26–22.48 percentage points over within-
+pool z-mean. All 95% confidence intervals excluded zero, indicating that the improvements
+remained positive after accounting for uncertainty due to the molecules included in the test
+set (Table S2).
+The paired statistical tests further supported these improvements, with
+p = 0.0022 for MassSpecGym generated decoys versus ICEBERG and p < 10−4 for all other
+comparisons.
+Table S2: Paired Hit@1 improvements of the validation-selected MS-AGG rankers over the
+strongest individual annotation score and within-pool z-mean across all five benchmark set-
+tings.
+Setting
+Comparison
+∆Hit@1 (pp)
+95 % CI
+MassSpecGym, mass-based
+MS-AGG −ICEBERG
++6.30
+[+4.20, +8.43]
+MS-AGG −within-pool z-mean
++22.48
+[+19.99, +24.99]
+MassSpecGym, formula
+MS-AGG −ICEBERG
++11.04
+[+7.77, +15.21]
+MS-AGG −within-pool z-mean
++19.17
+[+16.87, +21.48]
+MassSpecGym, generated decoys
+MS-AGG −ICEBERG
++3.32
+[+1.29, +5.48]
+MS-AGG −within-pool z-mean
++20.95
+[+18.27, +23.62]
+Spectraverse, PubChem
+MS-AGG −FLARE
++23.00
+[+20.80, +25.26]
+MS-AGG −within-pool z-mean
++15.26
+[+13.62, +16.86]
+Spectraverse, CLM decoys
+MS-AGG −FLARE
++26.10
+[+23.57, +28.60]
+MS-AGG −within-pool z-mean
++15.88
+[+14.31, +17.51]
+MS-AGG denotes LambdaMART for MassSpecGym mass- and formula-based pools, YetiRank for
+MassSpecGym decoys, and MLP for both Spectraverse settings.
+Differences use unrounded per-query
+correctness averaged across four seeds. Differences and molecule-clustered 95% confidence intervals are in
+percentage points.
+S-7
+
+
+S4.2
+Statistical Comparisons of Learned Models and Feature Con-
+figurations
+We examined whether differences among learned rankers and feature configurations were
+statistically significant on the MassSpecGym formula-constrained test set (Table S3). Com-
+parisons included LambdaMART, YetiRank, and MLP, as well as LambdaMART models
+trained using annotation scores alone, derived features alone, or the full feature set. Statis-
+tical significance was assessed using the paired procedures described in Section S4.1.
+Differences among LambdaMART, YetiRank, and MLP were not statistically signifi-
+cant, suggesting that the choice among these nonlinear rankers had limited influence on
+retrieval performance in this setting. In contrast, combining annotation scores and derived
+features significantly improved Hit@1 relative to using either feature group alone. The full
+LambdaMART model improved Hit@1 by 9.05 percentage points over the annotation-score-
+only model and by 22.94 points over the derived-feature-only model, with both comparisons
+yielding p < 10−4. These findings support the complementary predictive value of annota-
+tion scores and derived features. Additional comparisons with fixed-rule aggregation and a
+reduced feature configuration are reported in Table S3.
+Table S3: Molecule-clustered paired Hit@1 comparisons among learned rankers, fixed-rule
+aggregation baselines, and feature configurations on the MassSpecGym formula-constrained
+test set. Positive differences indicate higher Hit@1 for the first method in each comparison.
+Comparison
+∆Hit@1 (pp)
+95 % CI
+Permutation p
+LambdaMART −MLP
++0.67
+[−1.41, +3.75]
+0.871
+LambdaMART −YetiRank
+−0.35
+[−1.12, +0.39]
+0.383
+YetiRank −MLP
++1.02
+[−1.21, +4.37]
+0.770
+LambdaMART −global z-mean
++16.61
+[+14.53, +18.71]
+< 10−4
+Full −annotation-score-only LambdaMART
++9.05
+[+6.23, +12.81]
+< 10−4
+Full −derived-feature-only LambdaMART
++22.94
+[+20.67, +25.38]
+< 10−4
+Derived-feature-only LambdaMART −global z-mean
+−6.33
+[−7.85, −4.83]
+< 10−4
+Full −(derived + FLARE + ICEBERG)
+−0.05
+[−0.31, +0.21]
+0.720
+The 17,556 test spectra correspond to 2,997 target molecules. Paired Hit@1 differences were computed
+from predictions on the same test spectra, averaging across four random seeds.
+The 95% confidence
+intervals were estimated using molecule-clustered bootstrap resampling, retaining all spectra associated
+with each sampled target molecule. Permutation p-values were obtained using paired sign-flip tests at the
+molecule level.
+S-8
+
+
+S4.3
+Retrieval Across Ionization Modes and Adducts
+To examine whether the improvements from learned aggregation extend across ionization
+conditions, we stratified the Spectraverse v1.0.0 test spectra with PubChem candidate pools
+by ionization mode and precursor adduct. Table S4 reports Hit@1 for the validation-selected
+MS-AGG MLP, individual FLARE and JESTR input scores, and two fixed aggregation rules:
+rank product and within-pool z-mean.
+MS-AGG achieved 39.2% Hit@1 in positive mode and 47.6% in negative mode, outper-
+forming all comparison methods in both settings. Relative to within-pool z-mean, MS-AGG
+improved Hit@1 by 14.94 percentage points in positive mode (molecule-clustered 95% CI:
+13.25–16.76) and 15.99 points in negative mode (13.73–18.22). In contrast, individual an-
+notation scores showed substantial differences between modes, particularly FLARE, whose
+Hit@1 decreased from 20.7% in positive mode to 14.2% in negative mode. These findings
+suggest that learned aggregation can mitigate limitations of individual annotation scores by
+combining information from multiple features.
+Performance also varied across precursor adducts. MS-AGG achieved the highest Hit@1
+among the compared methods in all eight reported adduct categories, although its advantage
+differed across strata. For example, MS-AGG achieved 42.6% Hit@1 for protonated molecules
+([M+H]+), compared with 27.3% for sodium adducts ([M+Na]+). The smaller sample sizes
+for some adduct categories warrant caution when interpreting these differences. Nevertheless,
+the results indicate that the benefits of learned aggregation extend beyond the predominant
+protonated and deprotonated ions.
+S-9
+
+
+Table S4: Spectraverse Hit@1 by ionization mode and adduct.
+Stratum
+n
+MS-AGG
+FLARE input
+JESTR input
+Rank product
+z-mean (18)
+All
+46,042
+41.7
+18.7
+5.2
+13.4
+26.5
+Positive mode
+32,123
+39.2
+20.7
+5.1
+14.1
+24.3
+Negative mode
+13,919
+47.6
+14.2
+5.4
+11.9
+31.6
+[M + H]+
+21,463
+42.6
+24.6
+5.3
+16.5
+25.2
+[M −H]−
+10,765
+47.5
+16.9
+5.6
+13.7
+32.1
+[M + Na]+
+6,930
+27.3
+16.6
+5.1
+11.1
+16.5
+[M + NH4]+
+3,029
+45.3
+4.8
+3.4
+4.6
+36.7
+[M + FA −H]−
+1,625
+51.2
+5.8
+6.9
+8.4
+26.3
+[M + CH3COO]−
+825
+47.6
+2.3
+1.5
+0.8
+44.5
+[M + Cl]−
+704
+41.0
+6.7
+3.8
+5.4
+20.9
+[M + K]+
+426
+16.8
+8.5
+4.0
+7.3
+16.0
+Hit@1 (%) uses 2D-connectivity identity. MS-AGG is the four-seed mean for the validation-selected five-
+epoch MLP. The other columns report frozen input-score or fixed-rule rankings. Rank product combines
+the FLARE and JESTR input ranks. Within-pool z-mean combines all 18 features. The JESTR input
+score differs from the published JESTR result in Table 2 of the main manuscript. Bold marks the largest
+value in each stratum. n is the number of spectra.
+S4.4
+Cross-Dataset Feature and Transfer Analyses
+To investigate the transferability of MS-AGG across datasets, we examined whether individ-
+ual features retain their predictive utility across MassSpecGym and Spectraverse, whether
+learned aggregation models transfer between the two benchmarks, and whether fine-tuning
+or joint training improves cross-dataset performance. These exploratory analyses assess the
+extent to which learned aggregation depends on dataset-specific characteristics.
+Cross-dataset feature effectiveness. We compared the individual Hit@1 performance
+of the 18 features shared by MassSpecGym and Spectraverse. The Spearman correlation
+between feature rankings was modest (ρ = 0.36), indicating that their relative effective-
+ness differed across datasets. For example, pn_msn_spec achieved similar Hit@1 values on
+MassSpecGym and Spectraverse (15.9% and 17.0%, respectively), whereas s_ap achieved
+6.8% and 17.3%, and nn_max_K100 achieved 20.4% and 13.2%. These differences suggest
+that the predictive utility of individual features is dataset-dependent, potentially limiting
+the direct transfer of learned aggregation models.
+S-10
+
+
+Direct transfer and fine-tuning. We evaluated transfer in both directions using single-
+seed LambdaMART models trained for 200 rounds with the 18 shared features. These ex-
+periments evaluated performance on 17,556 MassSpecGym test spectra and 46,042 Spectra-
+verse spectra, using canonical-SMILES matching. A model trained on Spectraverse achieved
+26.01% Hit@1 on MassSpecGym, compared with 32.32% for a model trained on MassSpec-
+Gym. Fine-tuning the transferred model for an additional 100 rounds on MassSpecGym
+validation queries increased Hit@1 to 31.17%, recovering much of the performance differ-
+ence. In the reverse direction, a MassSpecGym-trained model achieved 22.05% Hit@1 on
+Spectraverse, compared with 31.56% for a model trained on Spectraverse. Fine-tuning in
+this direction was not evaluated.
+Thus, direct transfer reduced retrieval performance in
+both directions, while target-dataset fine-tuning substantially improved performance in the
+direction examined.
+Joint training. We also evaluated whether training on both datasets improved retrieval
+relative to training on each dataset separately. Joint training achieved 29.35% Hit@1 on
+MassSpecGym and 31.60% on the Spectraverse, compared with 32.32% and 31.56%, respec-
+tively, for the corresponding in-domain models. Joint training therefore reduced Hit@1 by
+2.97 percentage points on MassSpecGym and increased it by only 0.04 points on Spectra-
+verse, providing no consistent improvement.
+These results suggest that differences in feature effectiveness across datasets may limit
+the transferability of learned aggregation models. Fine-tuning on target-dataset examples
+recovered much of the performance lost during direct transfer, whereas joint training provided
+no consistent benefit. Because these experiments used a single seed and a restricted feature
+set, the findings should be interpreted as exploratory rather than definitive conclusions about
+cross-dataset generalization.
+S-11
+
+
+References
+(S1) Bushuiev, R.; Bushuiev, A.; de Jonge, N. F.; Young, A.; Kretschmer, F.; Samuse-
+vich, R.; Heirman, J.; Wang, F.; Zhang, L.; Dührkop, K.; others. MassSpecGym:
+A Benchmark for the Discovery and Identification of Molecules. Advances in Neural
+Information Processing Systems 2024, 37, 110010–110027.
+(S2) Skinnider, M. A.; Stacey, R. G.; Wishart, D. S.; Foster, L. J. Chemical language models
+enable navigation in sparsely populated chemical space. Nature Machine Intelligence
+2021, 3, 759–770.
+(S3) Gupta, V.; Xu, C.; Herbst, E.; Wang, F.; Wishart, D. S.; Skinnider, M. A. Confronting
+spurious evaluations of computational methods in small molecule mass spectrometry.
+bioRxiv 2026, Preprint, version 2, 14 July 2026.
+(S4) Gupta, V.; Qiang, H.; Chung, H.-H.; Herbst, E.; Skinnider, M. A. Comprehensive Cu-
+ration and Harmonization of Small-Molecule MS/MS Libraries in Spectraverse. Ana-
+lytical Chemistry 2026, 98, 3934–3943.
+(S5) Gupta, V.; Qiang, H.; Chung, H.-H.; Herbst, E.; Skinnider, M. Comprehensive Cura-
+tion and Harmonization of Small Molecule MS/MS Libraries in Spectraverse. Zenodo,
+2026; Data set, version v1.0.2.
+S-12
