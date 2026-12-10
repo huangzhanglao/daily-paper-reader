@@ -1,0 +1,3508 @@
+MolREA: Reaction-Effect Augmented Molecular Representation Learning for
+Property Prediction
+Xiaobo Jin1, Bach Hoai Nguyen2, Binh P. Nguyen1∗
+1School of Mathematics and Statistics
+2School of Engineering and Computer Science
+Victoria University of Wellington, Wellington, New Zealand
+xiaobo.jin@vuw.ac.nz, bach.nguyen@vuw.ac.nz, binh.p.nguyen@vuw.ac.nz
+Abstract
+Molecular property predictors typically encode the final struc-
+ture of a molecule. MolREA adds reaction context to this
+representation at prediction time. During pretraining, its reac-
+tion branch learns to predict descriptor differences in recorded
+reactant–product pairs. For each target molecule, one-step ret-
+rosynthesis provides candidate precursors. The final predictor
+combines their features and task-adapted reaction signals with
+the product embedding. On QM9, MolREA reduces RMSE
+in 58 of 60 encoder–property pairs, with a mean relative re-
+duction of 28.8%. It ranks first by mean performance among
+the compared models on four of seven MoleculeNet tasks.
+Across all five evaluated MoleculeACE datasets, MolREA
+yields lower RMSE on activity-cliff molecules than the three
+reaction-aware baselines.
+Introduction
+Accurate molecular property prediction is central to efficient
+drug discovery and molecular design, where experimen-
+tal screening remains costly and difficult to scale (DiMasi,
+Grabowski, and Hansen 2016; Wieder et al. 2020; Wang
+et al. 2023). Molecular representation learning addresses
+this problem by mapping discrete chemical structures into
+continuous representations for downstream prediction (Ben-
+gio, Courville, and Vincent 2013). Existing methods encode
+molecules from SMILES sequences, 2D graphs, 3D geome-
+tries, or multimodal views (Chithrananda, Grand, and Ram-
+sundar 2020; Hu et al. 2020). Although these paradigms
+have improved molecular property prediction, they mostly
+describe the final product structure and leave reactant-to-
+product transformation context underexplored.
+This limitation is particularly relevant in analogue-based
+molecular design, where molecules often share a scaffold
+but differ through localized chemical transformations (Dos-
+setter, Griffen, and Leach 2013; Yang et al. 2023). Con-
+sider two products with the same molecular core but different
+linkers: an amide analogue, Core–NHCO–R, and a sulfon-
+amide analogue, Core–NHSO2–R. From the final product
+graphs alone, the two molecules remain highly similar be-
+cause most atoms and bonds belong to the shared scaffold,
+so product-centric graph encoders may place them close in
+representation space. This situation is related to activity-
+∗Corresponding author.
+cliff-like cases, where structurally similar analogues can ex-
+hibit large property differences (Hu et al. 2012; Stumpfe,
+Hu, and Bajorath 2020). Reaction-derived context provides
+a more explicit decomposition: both products can be asso-
+ciated with a shared amine-containing precursor, while the
+introduced building block changes from an acyl fragment
+to a sulfonyl fragment. This precursor-product relation helps
+identify that the property-relevant change is not a global scaf-
+fold shift, but a local replacement from a carbonyl-containing
+linker to a sulfonyl-containing linker, which can alter po-
+larity, hydrogen-bonding behavior, and electronic character-
+istics (Kumari et al. 2020; Meanwell 2015). In this way,
+reaction-derived information complements product-only rep-
+resentations by highlighting local transformations that may
+otherwise be diluted by global structural similarity.
+Recent studies incorporate reaction information into
+molecular representation learning (Wang et al. 2022a; Li,
+Casiraghi, and Rousu 2024, 2025), typically as auxiliary
+supervision through reactant–product alignment, chemical
+contrast, or latent-space regularization. Although effective,
+reaction information is mainly used during training, while
+downstream predictors still rely on product-side embeddings.
+Consequently, product-specific context, including precursor
+fragments, retained scaffolds, introduced functional groups,
+and inter-reactant relations, is not explicitly preserved for
+prediction. This limits the direct use of transformation-level
+cues when local chemical changes are more important than
+global structural differences.
+To address these gaps, we introduce MolREA, a Reaction-
+Effect Augmented Molecular Representation framework for
+molecular property prediction. MolREA follows a three-
+stage pipeline. First, it learns transferable reactant-to-product
+transformation patterns from reaction data through multi-
+task reaction-effect learning. Second, it adapts the learned
+reaction-effect signals to the target property space. Third, it
+fuses these signals with product-side structural embeddings
+for downstream prediction. Through this design, MolREA
+uses reaction-effect transformation signals as complemen-
+tary guidance for molecular embeddings, helping prediction
+models account for transformation-sensitive factors that may
+be missed by static structural encoders.
+Our contributions are summarized as follows:
+• We propose MolREA, a reaction-effect augmented
+molecular representation framework that introduces
+1
+arXiv:2612.10485v1  [cs.LG]  7 Dec 2026
+
+
+reactant-to-product transformation context into molecular
+property prediction.
+• We design a multi-task reaction-effect learning strategy
+to capture transferable reactant-to-product transformation
+patterns from reaction data.
+• We develop a downstream adaptation and fusion mech-
+anism that integrates product-side structural embeddings
+with reaction-context-conditioned reactant features, pre-
+dicted property shifts, and reaction-effect hidden states.
+• We conduct experiments across plug-and-play encoder
+enhancement, standard molecular benchmarks, and se-
+lected activity-cliff splits, where MolREA provides com-
+plementary improvements over the evaluated reaction-
+aware baselines.
+Related Work
+Molecular representation and reaction-aware learning.
+Molecular property predictors represent molecules using
+SMILES sequences (Chithrananda, Grand, and Ramsundar
+2020; Wang et al. 2019; Ross et al. 2022), two-dimensional
+molecular graphs, three-dimensional geometry, or multiple
+complementary views. Graph neural networks use message
+passing or attention to encode atom–bond connectivity and
+serve as common prediction backbones (Hu et al. 2020;
+Xiong et al. 2019). Self-supervised methods such as Mol-
+CLR learn transferable molecular representations (Wang
+et al. 2022b). Multimodal and mixture-of-experts methods
+use complementary views or specialized predictors (Nguyen,
+Xia, and Nguyen 2026; Su et al. 2022; Yin et al. 2025). These
+methods primarily represent the target molecule itself. Re-
+action context adds information about how the product can
+form and provides a precursor reference for modeling prop-
+erty differences. Prior work incorporates reaction informa-
+tion through reaction fingerprints (Schwaller et al. 2021),
+contrastive learning, and reaction graphs. MolR contrasts re-
+actants and products to learn molecular embeddings (Wang
+et al. 2022a). RXGL and CSGL learn molecular embed-
+dings from reaction-level structural relations (Li, Casiraghi,
+and Rousu 2024, 2025). Retrosynthesis can provide candi-
+date precursors for a pseudo-reaction context (Thakkar et al.
+2020; Genheden et al. 2020). MEvoN uses molecular similar-
+ity to build evolutionary paths that provide auxiliary context
+for prediction (Li et al. 2026). Reaction-aware methods often
+use reaction information during pretraining or summarize it
+in a reaction-level representation. Their final predictors make
+limited direct use of reactant-slot features and task-specific
+reactant–product differences. Drawing on auxiliary and delta
+learning (Ramsundar et al. 2015; Chen et al. 2023; Fralish
+et al. 2023), MolREA uses reactant–product differences as
+auxiliary supervision and fuses the learned difference signals
+with reactant features and the product representation for final
+prediction.
+Methodology
+Figure 1 shows the reaction branch and the property predic-
+tion branch of MolREA. We pretrain the reaction branch on
+recorded USPTO-MIT reactions with descriptor differences
+as supervision. Downstream adaptation uses product labels
+and estimates for candidate precursors to learn task-specific
+differences. The adapted branch then supplies frozen reaction
+features to the final property predictor. Appendix A provides
+the full equations and tensor dimensions.
+Molecular and Reaction Context Representations
+For a molecule x, let G(x) be its molecular graph and f(x)
+its Morgan fingerprint. The reaction branch uses a GINE
+encoder to compute grxn(x) = ϕrxn(G(x)) ∈RH for both
+reactants and products. The property prediction branch uses
+a separate encoder ϕprop for the target product pi. For graph
+backbones, its embedding is gprop(pi) = ϕprop(G(pi)). The
+backbone can be replaced by another graph or fingerprint
+encoder. Each produces an H-dimensional embedding for
+the same fusion module.
+The
+reactants
+come
+from
+recorded
+reactions
+dur-
+ing pretraining. For each downstream product, AiZyn-
+thFinder (Thakkar et al. 2020; Genheden et al. 2020) sup-
+plies a candidate set from its top-ranked one-step retrosyn-
+thetic proposal. This set and pi form a pseudo-reaction con-
+text for adaptation and prediction. The graph branch retains
+at most Kmax = 3 ordered reactant slots, with mik = 1
+for a valid slot and zero for padding. RXNFP (Schwaller
+et al. 2021) encodes the complete reaction SMILES si as
+ui = RXNFP(si) ∈Rdu. The downstream SMILES in-
+cludes the entire candidate precursor set before graph-slot
+truncation. The model represents a reaction input as
+Ri =
+ pi, (rik)Kmax
+k=1 , ui, mi
+
+,
+where rik is the reactant in slot k and mi collects the slot
+masks. The reaction gate takes the RXNFP embedding di-
+rectly. When the search yields no valid proposal, all reactant
+slots are masked and ui is zero. The product input is retained.
+If a proposal is available but its RXNFP embedding is miss-
+ing, the embedding is set to zero and the valid reactant slots
+are retained.
+Reaction-Effect Modeling
+The reaction branch initializes reactant and product states,
+conditions the reactant states on the reaction embedding, and
+models interactions among the valid reactants. A fingerprint
+projection gives afp(x) = MLPfp(f(x)). For reactant rik,
+let evikt be standardized auxiliary value t. These values are
+descriptors in pretraining and proxy estimates in downstream
+adaptation. A shared scalar encoder maps each value to an
+H-dimensional vector. Their mean, followed by layer nor-
+malization LN, gives
+ay(rik) = LN
+ 
+1
+T
+T
+X
+t=1
+MLPy(evikt)
+!
+.
+(1)
+The auxiliary embedding has a fixed width as the number T
+of values changes across stages. The mean summarizes the
+values without retaining their dimension identities. The delta
+heads are task-specific.
+The reactant state combines the graph embedding, finger-
+print, and auxiliary values. The product state uses its graph
+2
+
+
+Figure 1: Overview of MolREA. The reaction branch extracts slot-wise reactant representations, delta signals, and absolute
+product-level signals from the pseudo-reaction context. These reaction-aware features are subsequently integrated with the
+product-only representation, with masked pooling applied to delta hidden states before adaptive fusion and final property
+prediction.
+and fingerprint. This design reserves the product descriptors
+or labels for supervision. The two initial states are
+r(0)
+ik = LN
+ grxn(rik) + afp(rik) + ay(rik)
+
+,
+p(0)
+i
+= LN
+ grxn(pi) + afp(pi)
+
+.
+(2)
+The reaction gate maps ui from du to H dimensions. It
+applies the same reaction-level weights to the features of each
+valid reactant in the context.
+zi = σ(Wgui + bg),
+¯rik = mik
+ r(0)
+ik ⊙zi
+
+,
+(3)
+where σ is the sigmoid and ⊙is the elementwise product.
+Masked multi-head self-attention updates each valid slot us-
+ing the valid slots in the same reaction. Residual connections,
+layer normalization, and a feed-forward block give the con-
+textualized features R∗
+i . Invalid slots are reset to zero after
+the block. An empty context produces zero reactant features.
+Each delta head receives the contextualized feature of one
+reactant and the initial state of its product.
+bo∆
+ikt = Head∆
+t
+ [R∗
+ik; p(0)
+i ]
+
+.
+(4)
+Brackets denote concatenation. The head maps the 2H-
+dimensional input through H and H/2 dimensions to a scalar.
+Its H/2-dimensional penultimate state h∆
+ikt is retained for fu-
+sion. The scalar describes the difference between this reactant
+and the product within their shared reaction context.
+Descriptor-Supervised Reaction-Effect
+Pre-training
+Pretraining uses eight molecular descriptors computed with
+RDKit (Landrum and Contributors 2026). For each descrip-
+tor, we fit its mean and population standard deviation on the
+reactants and products in the training subset of the pretrain-
+ing corpus. Let eypre
+t
+(x) be the resulting standardized value
+for molecule x. The reaction branch receives the standard-
+ized reactant values as auxiliary inputs. The target for each
+valid slot is
+∆pre
+ikt = eypre
+t
+(pi) −eypre
+t
+(rik),
+t = 1, . . . , 8.
+(5)
+Thus, the product descriptor enters the supervision and the
+corresponding head learns a precursor–product comparison.
+For a minibatch B, let Ωt be the supervised pairs (i, k) for
+task t, and let dikt be the corresponding delta target. In pre-
+training, all descriptors use Ωt = {(i, k) : i ∈B, mik = 1}
+and dikt = ∆pre
+ikt. The same loss form is used in downstream
+adaptation with its own mask, targets, and learned weights.
+ℓt =
+P
+(i,k)∈Ωt(bo∆
+ikt −dikt)2
+max(|Ωt|, 1)
+,
+L∆=
+T
+X
+t=1
+
+exp(−ρt)ℓt + ρt
+
+.
+(6)
+Only eligible pairs contribute squared error. The term ρt is
+a learned log-variance that balances prediction errors across
+targets with different scales. The pretrained reaction back-
+bone initializes the next stage.
+Downstream Adaptation
+Downstream adaptation fine-tunes the pretrained reaction
+branch on the generated contexts. Each training sample pro-
+vides the product label. A three-layer MLP proxy estimates
+the corresponding precursor values. We normalize its input
+descriptors and fit its parameters with training products. The
+fixed proxy then estimates the generated reactants in each
+3
+
+
+split. Appendix D gives the proxy architecture and descrip-
+tor sets. Let sft
+t (rik) be the estimate for precursor rik on task
+t. It is a continuous value for regression and a probability in
+[0, 1] for classification. Let yft
+t (pi) be the product label and
+let ηit = 1 indicate that it is observed.
+We use task-specific statistics µft
+t and σft
+t from the train-
+ing split. The statistics are computed from observed product
+labels and valid precursor estimates. The reaction branch
+uses the standardized proxy value (sft
+t (rik) −µft
+t )/σft
+t as a
+reactant-side input. The product label is standardized on the
+same scale, so the common mean cancels in the difference.
+ey∆
+ikt = yft
+t (pi) −sft
+t (rik)
+σft
+t
+.
+(7)
+For regression, the numerator is the difference between the
+observed product value and the precursor estimate. For clas-
+sification, it is the difference between a binary label and a
+proxy probability. The delta head fits the standardized differ-
+ence as a continuous target in both cases. Equation (6) gives
+Lft
+∆with Ωt = {(i, k) : i ∈B, mik = 1, ηit = 1} and
+dikt = ey∆
+ikt.
+The absolute head supplies a second training signal at the
+product level. It predicts the product label from its initial
+state and a summary of the contextualized reactants. Let Xi
+be a tensor whose k-th slot contains xik. We use the same
+masked mean for reactant features and delta signals.
+Poolm(Xi) =
+PKmax
+k=1 mikxik
+max(PKmax
+k=1 mik, 1)
+.
+(8)
+It returns zero when all slots are invalid. The absolute head
+combines qi = Poolm(R∗
+i ) with the product state. This
+head can use the product state even for an empty context. Its
+prediction is
+byabs
+i
+= Headabs [qi; p(0)
+i ]
+
+.
+(9)
+The head also produces a bottleneck state habs
+i
+∈RH/2. The
+absolute loss Lft
+abs is a masked MSE over (i, t) with ηit = 1.
+Its regression target is (yft
+t (pi)−µft
+t )/σft
+t . For classification,
+the absolute target is the binary product label and the head
+serves as an auxiliary predictor. The two losses jointly adapt
+the reaction branch.
+Lft = Lft
+∆+ λabsLft
+abs,
+λabs = 1.
+(10)
+Fusion for Property Prediction
+We freeze the adapted reaction branch. The fusion module
+receives its contextualized reactant features, delta outputs
+and hidden states, and absolute outputs and hidden state. For
+each task, it pools the valid slot-level delta features.
+¯h∆
+it = Poolm((h∆
+ikt)k),
+¯o∆
+it = Poolm((bo∆
+ikt)k).
+(11)
+A shared gate computes one weight per task using the prod-
+uct embedding, the pooled delta features, and the absolute
+features. The absolute hidden state is shared across tasks and
+Backbone
+Avg. Rel. RMSE Red.
+Improved Targets
+GCN
+35.7%
+10/10
+GIN
+29.4%
+9/10
+GraphSAGE
+35.2%
+10/10
+GAT
+35.3%
+10/10
+D-MPNN
+23.8%
+9/10
+Morgan-MLP
+13.6%
+10/10
+Overall
+28.8%
+58/60
+Table 1: QM9 plug-and-play results. For each backbone–
+target pair, we divide the reduction in mean RMSE by the
+backbone’s mean RMSE. The overall result is the equally
+weighted average over all 60 pairs. Per-target RMSE and
+standard deviations are reported in Table S2.
+has the same width as the delta hidden states.
+zit =
+
+gprop(pi); ¯h∆
+it; habs
+i
+; ¯o∆
+it; byabs
+it
+
+,
+αit = σ
+ MLPgate(zit)
+
+,
+hfused
+it
+= αit¯h∆
+it + (1 −αit)habs
+i
+.
+(12)
+The averaged delta predictions enter the gate. The final
+representation retains the individual slot-level predictions
+and contextualized reactant features alongside the absolute
+predictions and gated hidden states. We zero invalid slots in
+eR∗
+i and eO∆
+i , with eo∆
+ikt = mikbo∆
+ikt. Let Hfused
+i
+collect the
+fused states across tasks and let vec denote flattening. The
+final representation is
+efus
+i
+=
+
+gprop(pi); vec( eR∗
+i ); vec( eO∆
+i );
+byabs
+i
+; vec(Hfused
+i
+)
+
+.
+(13)
+A shared MLP produces all task outputs from efus
+i . The prod-
+uct encoder and final predictor are trained on observed labels
+with the reaction branch fixed. Regression uses MSE on la-
+bels standardized from training product labels. Classification
+uses binary cross-entropy with logits. Adaptation and fusion
+use the same training split. The validation split selects check-
+points and the test split is held out for evaluation.
+Experiments
+Experimental Setup
+Evaluation protocol. We evaluate MolREA in four settings:
+plug-and-play evaluation on QM9, standard molecular prop-
+erty prediction, activity-cliff prediction, and ablation analy-
+sis. Unless otherwise specified, the reaction encoder is ini-
+tialized from reaction-effect pretraining on the processed
+USPTO-MIT reaction corpus (Lowe 2012; Schwaller et al.
+2019), with preprocessing details provided in Appendix B.2.
+We report RMSE for regression and ROC-AUC for classifi-
+cation, and results are averaged over five random seeds with
+standard deviations.
+We retain at most Kmax = 3 graph-based reactant slots;
+contexts with more than three reactants are truncated during
+preprocessing. Detailed slot statistics and implementation
+settings are provided in Appendix B.1 and Appendix B.2.
+Reaction-aware baselines. MolR
+(Wang et al. 2022a),
+RXGL (Li, Casiraghi, and Rousu 2024), and CSGL (Li,
+4
+
+
+Model
+FreeSolv ↓
+ESOL ↓
+Lipo. ↓
+BACE ↑
+BBBP ↑
+SIDER ↑
+Tox21 ↑
+Structure
+AttentiveFP⋆
+4.99 (0.47) 1.74 (0.36) 1.11 (0.07)
+81.74 (5.1)
+87.86 (5.6)
+58.77 (3.6)
+82.23 (2.2)
+D-MPNN⋆
+1.88 (0.47) 0.91 (0.13) 0.64 (0.03)
+81.60 (4.5)
+90.28 (3.8)
+58.81 (7.0)
+81.54 (2.6)
+HiMol⋆
+2.93 (0.28) 0.87 (0.05) 0.70 (0.04)
+82.44 (4.2)
+88.86 (4.8)
+57.78 (4.3)
+80.81 (1.7)
+MolCLR⋆
+2.47 (0.53) 1.28 (0.08) 0.65 (0.05)
+82.84 (3.4)
+87.66 (4.6)
+58.13 (1.5)
+78.43 (1.6)
+MoE
+DA-MoE⋆
+2.78 (0.71) 1.13 (0.20) 0.69 (0.05)
+79.60 (7.7)
+86.83 (5.2)
+55.61 (3.3)
+74.00 (2.2)
+MI-MOE-GIN⋆2.33 (0.38) 0.94 (0.15) 0.70 (0.04)
+85.15 (1.8)
+90.46 (3.5)
+60.72 (1.4)
+80.39 (2.3)
+Reaction
+MolR
+2.46 (0.56) 1.12 (0.14) 0.94 (0.13) 73.66 (7.38) 87.19 (2.83) 56.03 (3.80) 72.37 (2.13)
+RXGL
+2.76 (0.18) 1.18 (0.08) 0.93 (0.06) 76.28 (6.38) 89.91 (5.13) 59.72 (2.78) 74.60 (2.88)
+CSGL
+3.08 (0.76) 1.26 (0.16) 0.83 (0.04) 79.56 (5.73) 86.53 (3.30) 62.55 (4.84) 74.90 (2.11)
+Ours
+MolREA
+1.91 (0.26) 0.79 (0.15) 0.68 (0.02) 86.81 (4.55) 91.75 (2.20) 63.32 (4.18) 80.60 (1.91)
+Table 2: Results on standard molecular property benchmarks. Best results are bolded and second-best results are underlined.
+Results marked with ⋆are taken directly from MI-MoE without re-running. Reaction-aware baselines and MolREA are evaluated
+under our reimplementation protocol. MoE denotes mixture-of-experts methods.
+Casiraghi, and Rousu 2025) were originally designed mainly
+as pre-training models rather than dataset-specific fine-tuned
+predictors. For a fair comparison under our evaluation set-
+ting, we pre-train all three methods on the same USPTO re-
+action corpus used by MolREA and fine-tune them on each
+downstream dataset before evaluation.
+Plug-and-Play Evaluation on QM9
+Dataset. We use QM9 (Ramakrishnan et al. 2014) as a con-
+trolled plug-and-play benchmark to assess whether MolREA
+complements different molecular encoders under the same
+protocol. We therefore focus on relative gains over each base
+encoder rather than treating QM9 as a standalone quantum-
+property leaderboard. Because QM9 targets have different
+units and scales, we do not average raw RMSE across prop-
+erties. Table S2 reports per-property RMSE. Table 1 summa-
+rizes relative RMSE reductions and the number of improved
+targets.
+Baselines. We attach MolREA to six molecular en-
+coders: GCN (Kipf and Welling 2017), GIN (Hu et al.
+2020), GraphSAGE (Hamilton, Ying, and Leskovec 2017),
+GAT (Veličković et al. 2017), D-MPNN (Yang et al. 2019),
+and Morgan-MLP (Morgan 1965). This setting evaluates
+whether MolREA can provide complementary reaction-
+aware information across different backbone architectures.
+Performance comparison. Table 1 summarizes the plug-
+and-play results on QM9. MolREA improves 58 out of 60
+backbone-property pairs and achieves an average relative
+RMSE reduction of 28.8%. The gains are consistent across
+both message-passing encoders and the fingerprint-based
+Morgan-MLP baseline, with degradation observed only on
+two LUMO-related backbone-property pairs. These results
+suggest that reaction-aware context provides complementary
+information across different molecular representations, while
+learned structural encoders can further integrate this context
+with local molecular neighborhoods.
+Standard Molecular Property Prediction
+Datasets. We evaluate MolREA on seven standard molecu-
+lar property benchmarks from MoleculeNet (Wu et al. 2017):
+FreeSolv, ESOL, Lipophilicity, BACE, BBBP, SIDER, and
+Tox21. Except for the evaluated model, all preprocessing,
+data splits, target handling, training seeds, checkpoint selec-
+tion, and evaluation procedures are identical to the MI-MoE
+protocol (Nguyen, Xia, and Nguyen 2026); Appendix B.2
+provides further details.
+Baselines. We compare MolREA with structure-centric and
+pretrained molecular representation methods, including At-
+tentiveFP (Xiong et al. 2019), D-MPNN, HiMol (Zang, Zhao,
+and Tang 2023), MolCLR (Wang et al. 2022c), DA-MoE (Yao
+et al. 2026), and MI-MOE-GIN, as well as the reaction-aware
+baselines MolR, RXGL, and CSGL.
+Performance comparison. Table 2 reports results on stan-
+dard molecular property benchmarks. MolREA shows com-
+petitive average performance across regression and classifi-
+cation tasks. It obtains the lowest RMSE on ESOL and the
+highest ROC-AUC on BACE, BBBP, and SIDER, while re-
+maining competitive on FreeSolv, Lipophilicity, and Tox21.
+Since several margins are small or within the reported stan-
+dard deviations, we avoid broad state-of-the-art claims from
+this table. Overall, the results indicate that reaction-aware
+context provides complementary information to standard
+molecular representations across diverse downstream tasks.
+Activity-Cliff Prediction on MoleculeACE
+Dataset. We evaluate activity-cliff prediction on five
+MoleculeACE-derived
+datasets:
+ChEMBL2147_Ki,
+ChEMBL228_Ki, ChEMBL234_Ki, ChEMBL239_EC50,
+and ChEMBL244_Ki
+(van Tilborg, Alenicheva, and
+Grisoni 2022). This experiment follows the official CLIF
+split provided by MoleculeACE. We report RMSE on
+activity-cliff test molecules under the official CLIF split,
+while Table S3 reports results on the full test set.
+Baselines. We compare MolREA with three reaction-aware
+baselines, including CSGL, MolR, and RXGL. All methods
+are evaluated under the same CLIF split protocol.
+5
+
+
+Model
+ChEMBL2147_Ki
+ChEMBL228_Ki
+ChEMBL234_Ki
+ChEMBL239_EC50
+ChEMBL244_Ki
+GIN
+84.65(2.20) ↑18.9%
+92.75(3.52) ↑20.0%
+77.95(0.84) ↑5.8%
+98.95(1.70) ↑11.4%
+100.98(1.80) ↑13.1%
+GIN+Descriptor
+75.61(1.15) ↑9.2%
+79.44(1.15) ↑6.5%
+75.28(1.87) ↑2.5%
+92.45(1.73) ↑5.2%
+88.67(1.71) ↑1.1%
+GIN+FP
+74.55(4.87) ↑7.9%
+79.86(1.99) ↑7.0%
+66.67(1.38) ↓10.1%
+92.43(1.33) ↑5.2%
+88.97(2.31) ↑1.4%
+MLP Proxy
+81.00(1.00) ↑15.2%
+96.00(1.00) ↑22.7%
+85.00(1.00) ↑13.6%
+97.00(2.00) ↑9.6%
+106.00(1.00) ↑17.3%
+GIN+Proxy Output
+76.47(6.16) ↑10.2%
+85.33(1.60) ↑13.0%
+78.99(2.16) ↑7.0%
+94.04(3.09) ↑6.8%
+91.61(1.54) ↑4.3%
+NoFP-NoRXNFP
+83.69(1.22) ↑18.0%
+87.64(0.87) ↑15.3%
+77.99(3.10) ↑5.9%
+98.61(3.99) ↑11.1%
+96.91(3.21) ↑9.5%
+Zero-RXNFP
+68.93(1.27) ↑0.4%
+76.37(1.20) ↑2.8%
+72.94(0.62) ↓0.7%
+88.20(2.00) ↑0.6%
+88.74(1.43) ↑1.2%
+Random Reactants
+76.79(1.71) ↑10.6%
+82.36(2.25) ↑9.9%
+77.38(0.39) ↑5.1%
+90.01(1.92) ↑2.6%
+93.03(1.31) ↑5.7%
+Full
+68.65(1.06)
+74.24(2.64)
+73.43(1.44)
+87.66(2.30)
+87.71(0.87)
+Table 5: Ablation results on MoleculeACE activity-cliff molecules. To facilitate comparison among closely spaced results, all
+RMSE values in this table are multiplied by 100. Best results are bolded and second-best results are underlined. Arrows indicate
+the relative RMSE change of Full versus each variant, with ↑denoting improvement and ↓denoting degradation.
+Model
+ChEMBL
+2147_Ki
+ChEMBL
+228_Ki
+ChEMBL
+234_Ki
+ChEMBL
+239_EC50
+ChEMBL
+244_Ki
+CSGL
+0.80(0.04) 0.90(0.04) 0.83(0.02) 0.94(0.03) 1.00(0.03)
+MolR
+1.07(0.03) 1.06(0.05) 0.89(0.04) 1.07(0.01) 1.25(0.06)
+RXGL
+0.86(0.05) 0.89(0.02) 0.83(0.02) 0.94(0.01) 0.98(0.05)
+MolREA 0.69(0.01) 0.74(0.03) 0.73(0.01) 0.88(0.02) 0.88(0.01)
+Table 3: Activity-cliff prediction results on the official
+MoleculeACE CLIF split.
+Features
+ESOL ↓
+FreeSolv ↓
+BACE ↑
+BBBP ↑
+ProdE
+1.11 (0.11) 2.94 (1.33) 80.01 (5.72) 91.42 (4.15)
++ ReactE
+1.00 (0.28) 3.14 (1.08) 84.85 (5.32) 90.54 (2.20)
++ DeltaV
+0.93 (0.27) 2.77 (0.90) 85.64 (4.51) 90.57 (2.29)
++ AbsP
+0.83 (0.22) 2.72 (1.13) 85.48 (4.50) 91.04 (2.01)
++ FusedH 0.79 (0.15) 1.91 (0.26) 86.81 (4.55) 91.75 (2.20)
+Table 4: Progressive ablation of feature groups. Regression
+tasks are evaluated by RMSE and classification tasks by
+ROC-AUC (%).
+Performance comparison. Table 3 shows that MolREA is
+competitive on the activity-cliff benchmarks. These results
+establish the empirical performance of the complete frame-
+work on transformation-sensitive splits, but do not by them-
+selves identify which component is responsible for the im-
+provement. As examined in the mechanism ablation, the addi-
+tional contribution of the RXNFP-derived reaction-level em-
+bedding is modest and varies across datasets. This compari-
+son does not isolate the contribution of generated reactants,
+because Zero-RXNFP retains the remaining retrosynthesis-
+derived inputs.
+Component and Mechanism Ablation
+Fusion-feature ablation. Table 4 evaluates the progres-
+sive inclusion of reaction-side features in the final predictor.
+Adding reactant representations, delta values, and absolute
+predictions generally improves the product-only baseline, al-
+though the effect of each component varies across datasets.
+The final addition of the fused task-specific hidden represen-
+tation yields the best result on all four benchmarks. These
+results suggest that MolREA benefits not only from intro-
+ducing reaction-aware signals, but also from combining them
+with product semantics through adaptive hidden-state fusion.
+Mechanism ablation on activity-cliff splits. We further ex-
+amine whether the activity-cliff results can be explained by
+the RXNFP-derived reaction-level embedding or by simpler
+auxiliary feature additions. Table 5 reports cliff-only RMSE,
+with full-test results in Table S6. Full achieves the best result
+on four of the five datasets. On ChEMBL234 Ki, however,
+GIN+FP performs best, while Zero-RXNFP is also slightly
+better than Full. This suggests that local substructure patterns
+captured by Morgan fingerprints may be particularly infor-
+mative for this dataset, whereas the additional reaction-effect
+components may introduce unnecessary complexity or noisy
+auxiliary signals.
+The differences between Full and Zero-RXNFP are small
+on most datasets, indicating that the independent contribu-
+tion of the RXNFP-derived embedding is modest and dataset-
+dependent. Because Zero-RXNFP retains the generated re-
+actants and the remaining reaction branch, this comparison
+does not isolate the contribution of retrosynthesis-derived
+reactant context. Although feature-only variants do not con-
+sistently match Full across all datasets, the strong GIN+FP
+result on ChEMBL234 Ki shows that simple fingerprint fea-
+tures can be preferable for particular activity-cliff distribu-
+tions.
+In Table 5, Random Reactants permutes whole precursor
+sets separately in the training, validation, and test partitions.
+The precursor graphs, Morgan fingerprints, proxy values, and
+masks follow the replacement set. Each product retains its
+cached RXNFP. On the standard benchmarks, both arms of
+the pairing comparison in Table 6 use zero RXNFP.
+Precursor context.
+We compare the generated precursors
+with three copies of the product, with shuffled precursor sets,
+and with up to three fragments obtained by BRICS (Degen
+et al. 2008). The architecture and budget are matched, and
+RXNFP is zero in all context controls. The shuffle moves
+the precursor graphs, fingerprints, proxy values, and masks
+together within each data partition and reactant-count group.
+Table 6 shows that generated context helps on Lipo and BACE
+relative to product copies. The copies give lower errors on
+ESOL and FreeSolv. Keeping the original pairing improves
+SIDER AUC by 3.33 percentage points over shuffling. Tox21
+favors the shuffle. BRICS performs better on six standard-
+task means, and generated precursors give higher AUC on
+BACE.
+6
+
+
+Relative RMSE reduction (%)
+ROC-AUC difference (pp)
+Comparison
+ESOL
+FreeSolv
+Lipo
+BACE
+BBBP
+SIDER
+Tox21
+Tasks favoring first
+Precursors vs. product copies
+−5.87
+−1.88
++7.65
++4.85
++1.11
++0.89
++0.57
+5/7
+Paired vs. shuffled precursors
++1.64
++4.48
++1.52
++0.65
++0.28
++3.33
+−0.60
+6/7
+BRICS vs. precursors
++2.17
++1.56
++0.89
+−0.80
++0.79
++1.74
++1.45
+6/7
+Direct delta vs. subtraction
++3.31
++0.72
++0.66
++0.24
+−0.30
++0.45
+−0.31
+5/7
+Table 6: Controlled comparisons on the seven standard benchmarks. Changes use each model’s mean across five paired splits.
+Positive values favor the first variant in each row. Both variants in each of the first three comparisons use zero RXNFP. The last
+comparison uses the original RXNFP in both variants. Table S12 reports full means and standard deviations.
+Dataset
+Precursors
+Copies
+∆Wins
+ChEMBL2147_Ki
+69.95(1.90) 70.26(4.01) +0.32(4.44)
+2/5
+ChEMBL228_Ki
+73.96(1.36) 81.71(1.63) +7.75(1.13)
+5/5
+ChEMBL234_Ki
+74.58(1.46) 73.68(2.06) −0.91(1.24)
+1/5
+ChEMBL239_EC50 88.28(1.66) 91.86(3.88) +3.58(2.54)
+5/5
+ChEMBL244_Ki
+86.78(1.53) 88.14(2.36) +1.37(3.29)
+3/5
+Table 7: Cliff-only RMSE on MoleculeACE as mean (SD)
+over five paired training/validation splits with a fixed official
+CLIF test set for each dataset. The paired difference ∆is copy
+RMSE minus precursor RMSE. RMSE and ∆are scaled
+by 100. The last column counts splits with lower precursor
+RMSE.
+Downstream adaptation target.
+With the same inputs,
+pretrained weights, and budget, we compare direct delta su-
+pervision with fitting the absolute product value in each slot
+and subtracting the precursor proxy before fusion. Direct
+delta adaptation improves five of the seven task means and
+reduces ESOL RMSE by 3.31%. BBBP and Tox21 favor the
+subtraction control.
+Parameter-matched precursor control on MoleculeACE.
+We extend the precursor comparison in Table 6 to the five
+MoleculeACE datasets. Both variants use the same archi-
+tecture, pretrained initialization, and training budget. Within
+each split, they share a proxy fitted on the training products
+and use zero RXNFP. The product-copy control preserves
+the original slot mask. It fills each valid slot with the product
+graph, Morgan fingerprint, and proxy estimate of the product.
+Table 7 shows lower mean cliff-only RMSE with the orig-
+inal precursors on four of five datasets. The precursor variant
+has lower RMSE in all five splits on ChEMBL228_Ki and
+ChEMBL239_EC50. Product copies give lower mean cliff-
+only RMSE on ChEMBL234_Ki. The original precursors
+also lower mean full-test RMSE on all five datasets (Ta-
+ble S14).
+Pretraining initialization and objective.
+Compared with
+random initialization, the pretrained backbone reduces ESOL
+RMSE from 1.0025 to 0.8062 and increases Tox21 AUC
+from 0.7921 to 0.8031 in the matched downstream runs. A
+separate experiment holds the pretraining inputs, architec-
+ture, initialization, and budget fixed and varies the descriptor
+objective. With one pretraining run per objective, absolute
+product descriptors give slightly better downstream means
+than descriptor differences (ESOL RMSE 0.8032 vs. 0.8058
+and Tox21 AUC 0.8058 vs. 0.8000). Both groups use direct
+delta adaptation across the same five downstream splits per
+task.
+Cross-Fitting and Prediction-Only Stacking
+Cross-fitting.
+For ESOL and Tox21, we split the training
+set into two scaffold-disjoint halves. Each auxiliary model
+uses one half for proxy fitting and adaptation. We train its
+fusion model on the opposite half for cross-fitting and on
+the same half for the in-sample comparison. Each protocol
+averages the test predictions from its two directions. In this
+half-split diagnostic, cross-fitting raises Tox21 AUC from
+0.8004 to 0.8137 and raises ESOL RMSE from 0.8281 to
+0.8818.
+Prediction-only stacking.
+Using the same product-only
+auxiliary checkpoints and cross-fitted splits, we compare the
+full auxiliary features with the scalar predictions alone as
+inputs alongside the product embedding. Full features im-
+prove both tasks in all five splits, lowering ESOL RMSE
+from 1.0331 to 0.7623 and raising Tox21 AUC from 0.7900
+to 0.8153.
+Conclusion
+We introduced MolREA, a plug-and-play framework that
+augments molecular representations with reaction context.
+Its reaction branch learns to predict descriptor differences
+during pretraining and adapts to each downstream task. The
+final predictor combines signals from retrosynthetic precur-
+sors with the product representation. On QM9, MolREA im-
+proved the average performance of all six encoders. Itreduced
+RMSE in 58 of 60 encoder–property pairs, with a mean rel-
+ative reduction of 28.8% across all pairs. On MoleculeNet,
+MolREA achieved the best mean performance among the
+compared methods on four of seven tasks.
+On the five evaluated MoleculeACE datasets, MolREA
+achieved lower mean RMSE on activity-cliff molecules than
+all three reaction-aware baselines. The parameter-matched
+comparison in Table 7 kept the same slot masks and set
+RXNFP to zero in both variants. The original precursors
+yielded lower mean cliff-only RMSE than product copies
+on four of the five datasets. Future work will broaden the
+activity-cliff evaluation and study how to combine multiple
+candidate routes and account for route quality.
+Acknowledgments
+This study was supported in part by the Endeavour Fund
+– Smart Ideas initiative from the New Zealand Ministry of
+7
+
+
+Business, Innovation and Employment (MBIE) under con-
+tract RTVU2301, the Royal Society of New Zealand through
+the Catalyst: Seeding Grant (CSG-VUW2503), and the Ex-
+plorer Grant 25/910/A from the Health Research Council of
+New Zealand. Xiaobo Jin acknowledges support from the
+China Scholarship Council (CSC).
+References
+Bengio, Y.; Courville, A.; and Vincent, P. 2013. Represen-
+tation Learning: A Review and New Perspectives.
+IEEE
+Transactions on Pattern Analysis and Machine Intelligence,
+35(8): 1798–1828.
+Chen, X.; Li, P.; Hruska, E.; and Liu, F. 2023. ∆-Machine
+learning for quantum chemistry prediction of solution-phase
+molecular properties at the ground and excited states. Phys-
+ical Chemistry Chemical Physics, 25(19): 13417–13428.
+Chithrananda, S.; Grand, G.; and Ramsundar, B. 2020.
+ChemBERTa: Large-Scale Self-Supervised Pretraining for
+Molecular Property Prediction. ArXiv, abs/2010.09885.
+Degen, J.; Wegscheid-Gerlach, C.; Zaliani, A.; and Rarey,
+M. 2008. On the Art of Compiling and Using ‘Drug-Like’
+Chemical Fragment Spaces. ChemMedChem, 3(10): 1503–
+1507.
+DiMasi, J. A.; Grabowski, H. G.; and Hansen, R. W. 2016.
+Innovation in the pharmaceutical industry: New estimates of
+R&D costs. Journal of Health Economics, 47: 20–33.
+Dossetter, A. G.; Griffen, E. J.; and Leach, A. G. 2013.
+Matched Molecular Pair Analysis in drug discovery. Drug
+Discovery Today, 18(15-16): 724–731.
+Fralish, Z.; Chen, A.; Skaluba, P.; and Reker, D. 2023.
+DeepDelta: predicting ADMET improvements of molecular
+derivatives with deep learning. Journal of Cheminformatics,
+15(1).
+Genheden, S.; Thakkar, A.; Chadimová, V.; Reymond, J.-L.;
+Engkvist, O.; and Bjerrum, E. 2020. AiZynthFinder: a fast,
+robust and flexible open-source software for retrosynthetic
+planning. Journal of Cheminformatics, 12(1).
+Hamilton, W.; Ying, Z.; and Leskovec, J. 2017. Inductive
+Representation Learning on Large Graphs. In Guyon, I.;
+Luxburg, U. V.; Bengio, S.; Wallach, H.; Fergus, R.; Vish-
+wanathan, S.; and Garnett, R., eds., Advances in Neural Infor-
+mation Processing Systems, volume 30. Curran Associates,
+Inc.
+Hu, W.; Liu, B.; Gomes, J.; Zitnik, M.; Liang, P.; Pande,
+V.; and Leskovec, J. 2020. Strategies for Pre-training Graph
+Neural Networks. In International Conference on Learning
+Representations.
+Hu, X.; Hu, Y.; Vogt, M.; Stumpfe, D.; and Bajorath, J. 2012.
+MMP-Cliffs: Systematic Identification of Activity Cliffs on
+the Basis of Matched Molecular Pairs. Journal of Chemical
+Information and Modeling, 52(5): 1138–1145.
+Kipf, T. N.; and Welling, M. 2017. Semi-supervised classifi-
+cation with graph convolutional networks. 5th International
+Conference on Learning Representations, ICLR 2017 - Con-
+ference Track Proceedings, 1–14.
+Kumari, S.; Carmona, A. V.; Tiwari, A. K.; and Trippier,
+P. C. 2020. Amide Bond Bioisosteres: Strategies, Synthesis,
+and Successes.
+Journal of Medicinal Chemistry, 63(21):
+12290–12358.
+Landrum, G.; and Contributors, R. 2026.
+RDKit: Open-
+Source Cheminformatics Software. https://www.rdkit.org.
+Version 2026.03.4.
+Li, A.; Casiraghi, E.; and Rousu, J. 2024. Chemical reac-
+tion enhanced graph learning for molecule representation.
+Bioinformatics, 40(10).
+Li, A.; Casiraghi, E.; and Rousu, J. 2025. CSGL: chemical
+synthesis graph learning for molecule representation. Bioin-
+formatics, 41(7).
+Li, K.; Hu, L.; Chen, J.; Zhang, H.; Xiong, Y.; Cai, X.; Hu, W.;
+and Wu, J. 2026. Can Molecular Evolution Mechanism En-
+hance Molecular Representation? Proceedings of the AAAI
+Conference on Artificial Intelligence, 40(18): 15108–15116.
+Lowe, D. M. 2012. Extraction of chemical structures and re-
+actions from the literature. Ph.D. thesis, Apollo - University
+of Cambridge Repository.
+Meanwell, N. A. 2015.
+The Influence of Bioisosteres in
+Drug Design: Tactical Applications to Address Developabil-
+ity Problems. In Meanwell, N. A., ed., Tactics in Contem-
+porary Drug Design, 283–381. Berlin, Heidelberg: Springer
+Berlin Heidelberg. ISBN 978-3-642-55041-6.
+Morgan, H. L. 1965. The Generation of a Unique Machine
+Description for Chemical Structures-A Technique Developed
+at Chemical Abstracts Service. Journal of Chemical Docu-
+mentation, 5(2): 107–113.
+Nguyen, L. D.; Xia, K.; and Nguyen, B. P. 2026. Topology-
+Aware Multiscale Mixture of Experts for Efficient Molecular
+Property Prediction. arXiv:2601.12637.
+Ramakrishnan, R.; Dral, P. O.; Rupp, M.; and von Lilienfeld,
+O. A. 2014. Quantum chemistry structures and properties of
+134 kilo molecules. Scientific Data, 1(1).
+Ramsundar, B.; Kearnes, S. M.; Riley, P. F.; Webster, D. R.;
+Konerding, D. E.; and Pande, V. S. 2015. Massively Multitask
+Networks for Drug Discovery. ArXiv, abs/1502.02072.
+Ross, J.; Belgodere, B.; Chenthamarakshan, V.; Padhi, I.;
+Mroueh, Y.; and Das, P. 2022. Large-scale chemical language
+representations capture molecular structure and properties.
+Nature Machine Intelligence, 4(12): 1256–1264.
+Schwaller, P.; Laino, T.; Gaudin, T.; Bolgar, P.; Hunter, C. A.;
+Bekas, C.; and Lee, A. A. 2019. Molecular Transformer: A
+Model for Uncertainty-Calibrated Chemical Reaction Pre-
+diction. ACS Central Science, 5(9): 1572–1583.
+Schwaller, P.; Probst, D.; Vaucher, A. C.; Nair, V. H.; Kreut-
+ter, D.; Laino, T.; and Reymond, J.-L. 2021. Mapping the
+space of chemical reactions using attention-based neural net-
+works. Nature Machine Intelligence, 3(2): 144–152.
+Stumpfe, D.; Hu, H.; and Bajorath, J. 2020. Advances in Ex-
+ploring Activity Cliffs. Journal of Computer-Aided Molecu-
+lar Design, 34: 929–942.
+Su, B.; Du, D.; Yang, Z.; Zhou, Y.; Li, J.; Rao, A.; Sun,
+H.; Lu, Z.; and Wen, J.-R. 2022. A Molecular Multimodal
+8
+
+
+Foundation Model Associating Molecule Graphs with Natu-
+ral Language.
+Thakkar, A.; Kogej, T.; Reymond, J.-L.; Engkvist, O.; and
+Bjerrum, E. J. 2020. Datasets and their influence on the
+development of computer assisted synthesis planning tools
+in the pharmaceutical domain.
+Chemical Science, 11(1):
+154–168.
+van Tilborg, D.; Alenicheva, A.; and Grisoni, F. 2022. Ex-
+posing the Limitations of Molecular Machine Learning with
+Activity Cliffs. Journal of Chemical Information and Mod-
+eling, 62(23): 5938–5951.
+Veličković, P.; Cucurull, G.; Casanova, A.; Romero, A.; Liò,
+P.; and Bengio, Y. 2017. Graph Attention Networks.
+Wang, H.; Fu, T.; Du, Y.; Gao, W.; Huang, K.; Liu, Z.; Chan-
+dak, P.; Liu, S.; Van Katwyk, P.; Deac, A.; Anandkumar,
+A.; Bergen, K.; Gomes, C. P.; Ho, S.; Kohli, P.; Lasenby, J.;
+Leskovec, J.; Liu, T.-Y.; Manrai, A.; Marks, D.; Ramsundar,
+B.; Song, L.; Sun, J.; Tang, J.; Veličković, P.; Welling, M.;
+Zhang, L.; Coley, C. W.; Bengio, Y.; and Zitnik, M. 2023.
+Scientific discovery in the age of artificial intelligence. Na-
+ture, 620(7972): 47–60.
+Wang, H.; Li, W.; Jin, X.; Cho, K.; Ji, H.; Han, J.; and
+Burke, M. D. 2022a. Chemical-Reaction-Aware Molecule
+Representation Learning. In International Conference on
+Learning Representations.
+Wang, S.; Guo, Y.; Wang, Y.; Sun, H.; and Huang, J. 2019.
+SMILES-BERT: Large Scale Unsupervised Pre-Training for
+Molecular Property Prediction. In Proceedings of the 10th
+ACM International Conference on Bioinformatics, Compu-
+tational Biology and Health Informatics, BCB ’19, 429–436.
+ACM.
+Wang, Y.; Wang, J.; Cao, Z.; and Barati Farimani, A.
+2022b. Molecular contrastive learning of representations via
+graph neural networks. Nature Machine Intelligence, 4(3):
+279–287.
+Wang, Y.; Wang, J.; Cao, Z.; and Barati Farimani, A. 2022c.
+Molecular contrastive learning of representations via graph
+neural networks. Nature Machine Intelligence, 4(3): 279–
+287.
+Wieder, O.; Kohlbacher, S.; Kuenemann, M.; Garon, A.;
+Ducrot, P.; Seidel, T.; and Langer, T. 2020. A compact review
+of molecular property prediction with graph neural networks.
+Drug Discovery Today: Technologies, 37: 1–12.
+Wu, Z.; Ramsundar, B.; Feinberg, E. N.; Gomes, J.; Ge-
+niesse, C.; Pappu, A. S.; Leswing, K.; and Pande, V. S. 2017.
+MoleculeNet: a benchmark for molecular machine learning.
+Chemical Science, 9: 513 – 530.
+Xiong, Z.; Wang, D.; Liu, X.; Zhong, F.; Wan, X.; Li, X.; Li,
+Z.; Luo, X.; Chen, K.; Jiang, H.; and Zheng, M. 2019. Push-
+ing the Boundaries of Molecular Representation for Drug
+Discovery with the Graph Attention Mechanism. Journal of
+Medicinal Chemistry, 63(16): 8749–8760.
+Yang, K.; Swanson, K.; Jin, W.; Coley, C.; Eiden, P.; Gao,
+H.; Guzman-Perez, A.; Hopper, T.; Kelley, B.; Mathea, M.;
+Palmer, A.; Settels, V.; Jaakkola, T.; Jensen, K.; and Barzilay,
+R. 2019. Analyzing Learned Molecular Representations for
+Property Prediction. Journal of Chemical Information and
+Modeling, 59(8): 3370–3388.
+Yang, Z.; Shi, S.; Fu, L.; Lu, A.; Hou, T.; and Cao, D. 2023.
+Matched Molecular Pair Analysis in Drug Discovery: Meth-
+ods and Recent Applications. Journal of Medicinal Chem-
+istry, 66(7): 4361–4377.
+Yao, Z.; Chen, M.; Liu, C.; Meng, X.; Zhan, Y.; Wu, J.;
+Pan, S.; Xu, H.; and Hu, W. 2026. DA-MoE: Addressing
+depth-sensitivity in graph-level analysis through mixture of
+experts. Neural Networks, 194: 108064.
+Yin, R.; Liu, R.; Hao, X.; Zhou, X.; Liu, Y.; Ma, C.; and
+Wang, W. 2025.
+Multi-Modal Molecular Representation
+Learning via Structure Awareness. IEEE Transactions on
+Image Processing, 34: 3225–3238.
+Zang, X.; Zhao, X.; and Tang, B. 2023. Hierarchical Molecu-
+lar Graph Self-Supervised Learning for property prediction.
+Communications Chemistry, 6(1).
+9
+
+
+A
+Additional Method Details
+A.1
+Reaction Fingerprint Projection
+The reaction gate takes the raw RXNFP vector ui. In the
+projection Wgui + bg, the weight matrix Wg has shape
+H × du, the bias bg has length H, and the sigmoid maps
+the result to H feature weights. Every valid slot in the same
+context uses these weights. The slot-level delta compares the
+precursor’s and product’s molecular properties within their
+shared context. It is a relational auxiliary prediction at the
+molecular level.
+A.2
+Masked Reactant Attention and Padding
+Handling
+For each product pi, the gated reactant representations are
+stacked as
+¯Ri = [¯ri1; . . . ; ¯riKmax] ∈RKmax×H,
+with the validity mask
+mi = [mi1, . . . , miKmax],
+mik ∈{0, 1}.
+A slot is valid when mik = 1; otherwise, it represents zero
+padding.
+Masked multi-head self-attention is applied only among
+valid reactant slots. For attention head h, the query, key, and
+value matrices are
+Q(h)
+i
+= ¯RiW(h)
+Q ,
+K(h)
+i
+= ¯RiW(h)
+K ,
+V(h)
+i
+= ¯RiW(h)
+V .
+The unnormalized attention scores are
+A(h)
+i
+=
+Q(h)
+i
+
+K(h)
+i
+⊤
+√dh
+,
+where dh is the hidden dimension of each attention head.
+Before the softmax operation, every invalid key position
+is assigned a negative-infinity mask:
+eA(h)
+ikl =
+(
+A(h)
+ikl ,
+mil = 1,
+−∞,
+mil = 0.
+Consequently, padded key slots receive zero attention prob-
+ability:
+P (h)
+ikl =
+exp
+
+eA(h)
+ikl
+
+PKmax
+j=1
+exp
+
+eA(h)
+ikj
+.
+The output for query slot k is
+o(h)
+ik =
+Kmax
+X
+l=1
+P (h)
+ikl v(h)
+il .
+After attention, outputs corresponding to invalid query slots
+are explicitly masked:
+eo(h)
+ik = miko(h)
+ik .
+Thus, an invalid slot can neither contribute as a key or value
+nor retain an attention output as a query.
+The outputs from all attention heads are concatenated and
+passed through the output projection, residual connection,
+and feed-forward block. The validity mask is reapplied after
+these operations so that padded slots remain exactly zero in
+the final contextualized reactant tensor
+R∗
+i ∈RKmax×H.
+When
+Kmax
+X
+k=1
+mik = 0,
+no valid key exists and a conventional masked softmax would
+be undefined. Therefore, the attention block is bypassed for
+this boundary case and the contextualized reactant tensor is
+defined directly as
+R∗
+i = 0Kmax×H.
+This handling guarantees that zero-reactant contexts and
+padded slots do not introduce numerical artifacts or spurious
+reaction-side information.
+A.3
+Downstream Normalization and
+Reaction-Effect Targets
+For each downstream task t, the normalization statistics are
+computed exclusively from the official training split. Let
+yft
+t (pi) denote the observed label of training product pi, and
+let sft
+t (rik) denote the internal proxy estimate for its k-th
+valid generated reactant. The normalization pool specified
+for the benchmark protocol is
+Vft
+t =
+
+yft
+t (pi) | i ∈Dtrain, ηit = 1
+	
+⊎
+
+sft
+t (rik) | i ∈Dtrain, mik = 1, ηit = 1
+	
+.
+(S1)
+where ηit ∈{0, 1} indicates whether the product label is ob-
+served and mik ∈{0, 1} indicates whether the reactant slot
+is valid. The multiset union ⊎retains repeated occurrences.
+Missing and non-finite values are excluded before computing
+the statistics. The archived implementation applies ηit to the
+product-label terms and admits finite proxy values from all
+valid training slots. Delta supervision uses both ηit and mik
+in either case.
+The task-specific mean and population standard deviation
+are
+µft
+t = Mean(Vft
+t ),
+σft
+t = max
+ Std(Vft
+t ), 10−8
+.
+(S2)
+The lower bound prevents division by zero for tasks with
+near-constant training values. The archived implementation
+uses µft
+t = 0 and σft
+t = 1 if no finite values exist for a task.
+Validation and test labels are never included in Vft
+t .
+The reactant-side proxy value is standardized as
+esft
+t (rik) = sft
+t (rik) −µft
+t
+σft
+t
+,
+(S3)
+10
+
+
+and the corresponding reaction-effect target is
+ey∆
+ikt = yft
+t (pi) −µft
+t
+σft
+t
+−sft
+t (rik) −µft
+t
+σft
+t
+= yft
+t (pi) −sft
+t (rik)
+σft
+t
+.
+(S4)
+Thus, the shared mean cancels in the difference, while the
+target remains on the same standardized scale as the reactant-
+side auxiliary input. For regression, sft
+t (rik) is a continuous
+property estimate. For classification, it is a probability in
+[0, 1], and the resulting difference is treated as a continuous
+auxiliary reaction-effect target.
+A.4
+Absolute Targets and Masked Loss
+For a minibatch B, the absolute head uses the labeled pairs
+Ωabs = {(i, t) : i ∈B, ηit = 1}. The target depends on the
+task type:
+eyabs
+it
+=
+
+
+
+yft
+t (pi) −µft
+t
+σft
+t
+,
+regression,
+yft
+t (pi),
+classification.
+(S5)
+The absolute loss averages the squared error over all observed
+product labels in the batch:
+Lft
+abs =
+P
+(i,t)∈Ωabs(byabs
+it
+−eyabs
+it )2
+max(|Ωabs|, 1)
+.
+(S6)
+The absolute loss is zero when a batch contains no eligible
+labels. For classification, the model fits the continuous delta
+using the difference between a binary label and a precur-
+sor probability. Keeping that difference in probability space
+avoids a logit transform near 0 and 1. The final classifier
+uses binary cross-entropy with logits on observed product
+labels. Final fusion uses regression statistics fitted separately
+on training product labels.
+A.5
+Fusion Tensor Definitions and Dimensions
+Let H denote the common hidden dimension, Kmax the max-
+imum number of graph-based reactant slots, and T the num-
+ber of downstream tasks. In this subsection, vec(·) denotes
+row-major flattening, consistent with the tensor flattening
+order used in the implementation.
+After downstream adaptation, the frozen reaction branch
+provides the contextualized reactant tensor
+R∗
+i =
+
+
+(r∗
+i1)⊤
+...
+(r∗
+iKmax)⊤
+
+∈RKmax×H,
+(S7)
+where r∗
+ik ∈RH denotes the representation of reactant slot k.
+Expanding the slot-validity mask along the hidden dimension
+gives
+Mi = mi1⊤
+H ∈RKmax×H,
+(S8)
+where mi = [mi1, . . . , miKmax]⊤. The masked reactant ten-
+sor is therefore
+eR∗
+i = Mi ⊙R∗
+i ∈RKmax×H,
+(S9)
+with
+vec
+
+eR∗
+i
+
+∈RKmaxH.
+(S10)
+For reactant slot k and downstream task t, the delta head
+produces a scalar output bo∆
+ikt ∈R and a penultimate hidden
+representation h∆
+ikt ∈RH/2. The masked scalar output is
+eo∆
+ikt = mikbo∆
+ikt.
+(S11)
+Consistent with the implementation, these outputs are ar-
+ranged with tasks as rows and reactant slots as columns:
+eO∆
+i =
+
+eo∆
+ikt
+
+t=1,...,T
+k=1,...,Kmax
+∈RT ×Kmax.
+(S12)
+Row-major flattening therefore follows a task-major order:
+all reactant-slot outputs for task t are concatenated before
+those of task t + 1. Thus,
+vec
+
+eO∆
+i
+
+∈RT Kmax.
+(S13)
+For each task, the slot-level delta hidden states and scalar
+outputs are aggregated over valid reactants:
+¯h∆
+it = Poolm
+ [h∆
+i1t; . . . ; h∆
+iKmaxt]
+
+∈RH/2,
+(S14)
+¯o∆
+it = Poolm
+ [bo∆
+i1t, . . . , bo∆
+iKmaxt]
+
+∈R.
+(S15)
+The absolute branch additionally provides
+byabs
+it
+∈R,
+habs
+i
+∈RH/2.
+(S16)
+The task-wise gate receives
+zit =
+
+gprop(pi); ¯h∆
+it; habs
+i
+; ¯o∆
+it; byabs
+it
+
+∈R2H+2.
+(S17)
+It produces a scalar fusion weight and the corresponding
+fused hidden state:
+αit = σ (MLPgate(zit)) ∈(0, 1),
+(S18)
+hfused
+it
+= αit¯h∆
+it + (1 −αit)habs
+i
+∈RH/2.
+(S19)
+The fused task representations are stacked in task-major
+order:
+Hfused
+i
+=
+
+
+(hfused
+i1
+)⊤
+...
+(hfused
+iT
+)⊤
+
+∈RT ×H/2,
+(S20)
+and the absolute outputs are collected as
+byabs
+i
+= [byabs
+i1 , . . . , byabs
+iT ]⊤∈RT .
+(S21)
+Accordingly,
+vec
+ Hfused
+i
+
+∈RT H/2.
+(S22)
+The complete molecule-level fusion representation is
+efus
+i
+=
+
+gprop(pi); vec( eR∗
+i ); vec( eO∆
+i );
+byabs
+i
+; vec(Hfused
+i
+)
+
+.
+(S23)
+The fused vector is in RDfus, with
+Dfus = H + KmaxH + TKmax + T + TH
+2 .
+(S24)
+Finally, the shared output head produces all downstream pre-
+dictions:
+boft
+i = MLPout
+ efus
+i
+
+∈RT .
+(S25)
+11
+
+
+A.6
+Role and Limitation of the Auxiliary
+Task-Space Encoding
+The auxiliary value vector is used as a compact task-space
+summary rather than as an identity-preserving representa-
+tion of individual descriptor or target dimensions. During
+reaction-effect pre-training, eight RDKit descriptors pro-
+vide supervision for learning reactant-to-product property
+changes. We do not assume a one-to-one correspondence
+between these descriptors and the labels of a downstream
+dataset. Instead, the pre-trained reaction branch is subse-
+quently adapted to the downstream target space whenever
+the number or semantics of the target dimensions differ.
+As defined in Eq. (1), MolREA applies a shared scalar en-
+coder to each auxiliary value and then averages the resulting
+embeddings. This parameterization allows the same reaction
+branch to accept auxiliary vectors with different dimension-
+alities without introducing a separate projection network for
+every descriptor or task. It also keeps the architecture and
+the number of shared encoder parameters independent of the
+target dimensionality.
+This flexibility comes with an expressiveness limitation.
+Because the same scalar encoder is applied to every dimen-
+sion before mean aggregation, the encoding is permutation
+invariant with respect to the auxiliary dimensions. Conse-
+quently, two auxiliary vectors containing the same multiset
+of values but assigned to different descriptor or task identi-
+ties produce the same representation. The encoder therefore
+summarizes the distribution of auxiliary values but cannot
+explicitly distinguish which value corresponds to which de-
+scriptor or downstream target.
+This limitation may be particularly relevant for multi-task
+datasets, where different target dimensions can have distinct
+semantics and scales. Although task-specific delta heads and
+final prediction heads retain output identity, they operate after
+the shared auxiliary representation has already discarded di-
+mension identity. The current experiments do not include an
+identity-aware encoding baseline, and therefore do not estab-
+lish whether the permutation-invariant formulation is prefer-
+able to alternatives that preserve descriptor or task identity.
+During downstream adaptation, the reactant-side auxiliary
+values are further estimated by proxy models rather than ob-
+tained from exact reactant labels. As shown by the proxy
+ablations, these estimates contain non-negligible errors and
+should be interpreted as noisy auxiliary guidance rather than
+independently reliable labels. The effects of proxy uncer-
+tainty and auxiliary-identity loss are not isolated separately
+in the present evaluation.
+Identity-aware alternatives include learned descriptor or
+task embeddings, dimension-specific projection layers, and
+masked fixed-order vector encoders. Such designs may pre-
+serve dimension semantics while retaining support for vari-
+able target dimensionality. A systematic comparison of these
+alternatives is left to future work.
+B
+Experimental Setup and Reproducibility
+B.1
+Retrosynthetic Context Generation
+We used AiZynthFinder version 4.4.1 to perform one-step
+retrosynthetic analysis for each target molecule. The prepro-
+cessing utility loads an externally supplied AiZynthFinder
+configuration YAML and selects the uspto expansion and
+filter policies by default. The exact model, stock, filter, and
+checkpoint settings are therefore determined by that con-
+figuration file. This setting focuses MolREA on immediate
+precursor–product transformations and provides a practical
+approximation of molecule-centric reaction context. We do
+not assume that the retained retrosynthetic solution is the ex-
+perimentally verified synthesis route or the only chemically
+meaningful route. Instead, the generated contexts are treated
+as pseudo-reaction contexts and used only as auxiliary trans-
+formation evidence.
+For each molecule, the rank-1 pseudo-reaction context is
+the first nonempty one-step candidate in the stored AiZyn-
+thFinder expansion order. This solution provides a candidate
+precursor set and reaction-related information, including re-
+actants, reaction-type labels, and reaction-center changes.
+Table S1 summarizes the reactant-count distribution of the
+retained rank-1 pseudo-reaction contexts across all the eval-
+uated datasets. A count of 0 indicates that no valid one-step
+retrosynthetic solution is found, while a count of 1 indicates
+a single-reactant pseudo-reaction context. As shown in the
+table, setting Kmax = 3 covers almost all retained rank-1
+pseudo-reaction contexts before truncation in our datasets.
+All rank-1 pseudo-reaction contexts are generated once
+during preprocessing and stored in JSON files before model
+training. Therefore, the reaction context associated with each
+product molecule remains fixed across training runs. For
+rare cases where a generated context contains more than
+Kmax = 3 reactants, the training pipeline retains the first
+three reactants from the stored reaction record. The source
+reaction JSON retains the complete generated precursor list.
+This truncation is applied only to the reactant slots used
+by the graph-based reactant branch, and no random reactant
+sampling or on-the-fly context generation is performed dur-
+ing model training. In contrast, the RxnFP-based reaction-
+type embedding is computed from the complete generated
+pseudo-reaction context before reactant-slot truncation, so
+the reaction-level embedding can still preserve information
+from the full precursor set.
+Records without a matched valid route are retained with
+three masked, zero-valued reactant slots and an all-zero
+RxnFP vector. The same zero-context fallback is used when
+the product SMILES cannot be converted to a valid graph. If
+a route is valid but its precomputed RxnFP vector is unavail-
+able or has an unexpected dimension, only the RxnFP vector
+is replaced by zeros; the valid reactant slots are retained.
+Such records still retain their product label and product-side
+input where available.
+B.2
+Training and Evaluation Protocol
+For the seven standard molecular property benchmarks, we
+follow the MI-MoE experimental protocol without modify-
+ing the data or evaluation settings. Specifically, we use the
+same processed molecule records, train/validation/test as-
+signments, split definitions, target transformations, missing-
+label masks, random seeds, checkpoint-selection criteria, and
+metric aggregation procedures. The evaluated model archi-
+tecture is therefore the only methodological difference.
+12
+
+
+Dataset (Total)
+0
+1
+2
+3
+Other (> 3)
+chembl228_ki (1704)
+0.00% (0)
+53.64% (914)
+46.24% (788)
+0.12% (2)
+0.00% (0)
+chembl234_ki (3657)
+0.05% (2)
+31.06% (1136)
+68.61% (2509)
+0.25% (9)
+0.03% (1)
+chembl239_ec50 (1721)
+0.17% (3)
+81.29% (1399)
+18.01% (310)
+0.41% (7)
+0.12% (2)
+chembl244_ki (3097)
+0.06% (2)
+29.64% (918)
+70.29% (2177)
+0.00% (0)
+0.00% (0)
+chembl2147_ki (1456)
+0.00% (0)
+53.30% (776)
+45.81% (667)
+0.89% (13)
+0.00% (0)
+ESOL (1115)
+2.51% (28)
+43.05% (480)
+53.63% (598)
+0.72% (8)
+0.09% (1)
+FreeSolv (635)
+4.72% (30)
+47.09% (299)
+48.03% (305)
+0.16% (1)
+0.00% (0)
+Lipo (4100)
+0.10% (4)
+32.07% (1315)
+66.93% (2744)
+0.85% (35)
+0.05% (2)
+BACE (1454)
+0.07% (1)
+21.46% (312)
+78.47% (1141)
+0.00% (0)
+0.00% (0)
+BBBP (1760)
+0.51% (9)
+47.78% (841)
+51.14% (900)
+0.51% (9)
+0.06% (1)
+Tox21 (7381)
+1.88% (139)
+42.85% (3163)
+54.21% (4001)
+0.99% (73)
+0.07% (5)
+SIDER (1225)
+1.06% (13)
+51.02% (625)
+47.10% (577)
+0.57% (7)
+0.24% (3)
+QM9 (131970)
+0.99% (1311)
+75.74% (99959)
+23.19% (30604)
+0.07% (90)
+0.00% (6)
+USPTO (148762)
+0.00% (0)
+0.00% (0)
+48.93% (72791)
+51.07% (75971)
+0.00% (0)
+Table S1: Reactant-count distribution of rank-1 pseudo-reaction contexts.
+For QM9, we adopt a molecular-scaffold-based splitting
+strategy. We first extract chirality-aware Bemis–Murcko scaf-
+folds using RDKit and group molecules that share the same
+scaffold. For each random seed, the scaffold groups are ran-
+domly shuffled and assigned to the training, validation, and
+test subsets with approximate proportions of 8:1:1. Each scaf-
+fold group is assigned entirely to a single subset, ensuring that
+molecules with the same scaffold do not appear across differ-
+ent subsets and thereby reducing potential leakage caused by
+scaffold overlap. Under a given random seed, all six backbone
+encoders and their corresponding MolREA-augmented vari-
+ants use exactly the same split assignments. Model selection
+is performed exclusively according to validation-set perfor-
+mance, and the test set is used only for final performance
+evaluation.
+For MoleculeACE-derived datasets, the official train/test
+labels are preserved. The official training pool is divided
+into five deterministic stratified folds based on whether the
+regression target is above or below the training-pool median;
+run seed s uses fold s mod 5 for validation and the remaining
+folds for training.
+For multi-task classification, we follow the MI-MoE eval-
+uation protocol: ROC-AUC is computed independently for
+each task using valid labels only, single-class tasks are ex-
+cluded, and the remaining task-wise scores are averaged
+within each run before aggregation across random seeds.
+Within
+each
+run,
+all
+stages
+follow
+the
+fixed
+train/validation/test split of each dataset. Proxy estima-
+tors, descriptor normalization statistics, and regression tar-
+get normalization statistics are fitted using only the train-
+ing molecules. The learned proxy estimator is then fixed
+and used to provide reactant-side task-space estimates for
+subsequent reaction-effect adaptation and fusion training.
+Retrosynthesis-derived pseudo-reaction contexts are gener-
+ated from molecular structures without using property labels,
+so their construction does not access validation or test labels.
+Reaction-effect adaptation and final fusion training are
+both performed on the training split. The validation split is
+used for checkpoint selection and, in stages that use a sched-
+uler, learning-rate scheduling. The test split is held out for
+final reporting only and is not used for proxy fitting, nor-
+malization, parameter updates, or model selection. Unless
+otherwise specified, MolREA uses AdamW with an initial
+learning rate of 1 × 10−4, weight decay 1 × 10−5, and a Re-
+duceLROnPlateau scheduler with a minimum learning rate
+of 1 × 10−6. The hidden dimension is 256 and the attention
+module uses 8 heads. No patience-based early stopping is
+used. Validation performance is evaluated after each epoch,
+and the checkpoint is updated only when the validation met-
+ric improves; therefore, ties retain the earlier checkpoint.
+For the reaction-effect pretraining corpus, we use
+the USPTO-MIT/USPTO-479K reaction dataset and first
+merge its training, validation, and test splits. The origi-
+nal reaction records may follow either the reactants >
+reagents/agents > products format or the reactants ≫
+products format. To obtain a unified transformation repre-
+sentation, we remove reagents, catalysts, solvents, and other
+reaction-condition fields, and convert all reactions into the
+reactants ≫product form. We then remove reactions con-
+taining more than three reactant molecules or multiple prod-
+uct molecules. All reactants and products are parsed and
+validated using RDKit, and reactions containing molecules
+that cannot be successfully parsed or sanitized are discarded.
+Atom-mapping indices are subsequently removed, and each
+molecular component is converted into its RDKit canon-
+ical unmapped SMILES. To avoid exact overlap between
+pretraining products and downstream test molecules, all pre-
+training products and downstream test molecules are addi-
+tionally converted into RDKit canonical isomeric SMILES,
+and any reaction whose product exactly matches a molecule
+in the test split of any downstream dataset is removed. Fi-
+nally, the standardized reaction SMILES are reconstructed
+and deduplicated according to the complete canonical re-
+action representation, yielding 148,762 unique reactions for
+subsequent reaction-effect pretraining.
+The USPTO reaction-effect pretraining stage is performed
+once using a fixed 9:1 train/validation split without a test
+set. It uses a batch size of 1024, dropout probability 0.1, and
+100 training epochs, with validation loss used for checkpoint
+selection. The descriptor-supervised pretraining objective
+13
+
+
+uses eight RDKit-computable molecular descriptors: LogP,
+TPSA, HBD, HBA, MW, RotatableBonds, FractionCSP3,
+and AromaticProportion. These descriptors cover comple-
+mentary physicochemical factors related to lipophilicity, po-
+larity, hydrogen bonding, molecular size, flexibility, satura-
+tion, and aromaticity. For descriptor t, the mean µpre
+t
+and
+population standard deviation σpre
+t
+are computed from all
+reactants and products in the pretraining training subset. The
+standardized descriptor is
+eypre
+t
+(x) = ypre
+t
+(x) −µpre
+t
+σpre
+t
+.
+The downstream reaction-effect adaptation stage uses a batch
+size of 128, disables dropout, and is trained for 50 epochs.
+During adaptation, the pretrained reaction backbone remains
+trainable from the first epoch and uses a fixed learning rate
+of 1 × 10−5, while the delta heads, absolute prediction head,
+and task-uncertainty parameters use a fixed learning rate of
+1×10−4. No initial backbone-freezing stage or learning-rate
+scheduler is used during this stage. The absolute branch is
+supervised with masked MSE for both regression and clas-
+sification tasks. Regression targets are standardized using
+training-split statistics, whereas classification targets remain
+in their original binary 0/1 form. More specifically, a per-
+task mean and population standard deviation are computed
+from the pooled collection of observed product labels and
+valid proxy-estimated reactant values in the training split,
+implemented by concatenating all occurrences without dedu-
+plication; missing and non-finite values are excluded, and
+the standard deviation is lower-bounded by 10−8. Reactant-
+side values are standardized with these statistics, and each
+delta target is (yft
+t −sft
+t )/σft
+t . The masked delta MSE is
+first averaged separately for each task and then combined as
+P
+t[exp(−ρt)ℓt+ρt], where ρt is a learned task-specific log-
+variance. The regression absolute target is (yft
+t −µft
+t )/σft
+t ,
+while the classification absolute target remains binary. The
+absolute-loss coefficient is fixed to 1. The final fusion-based
+property prediction stage uses the same batch size and is
+trained for 100 epochs. For each run, the checkpoint with
+the best validation performance is saved and used for final
+evaluation on the held-out test set. These hyperparameters
+are fixed in the configuration before final test evaluation. All
+results are averaged over five repeated runs; standard devia-
+tions shown as 0.00 are due to rounding from values smaller
+than the displayed precision.
+Internal reactant-side proxy estimator.
+During fine-
+tuning, a separate proxy estimator was trained for each
+dataset and seed using only the downstream training split.
+Task-specific RDKit descriptors were standardized using
+training-set statistics and fed into a three-layer MLP with
+hidden dimensions 128 and 64, using LayerNorm, SiLU,
+and dropout of 0.1. The dataset-specific seed controlled the
+internal validation split and minibatch ordering. The estima-
+tor was optimized using masked mean-squared error for re-
+gression and masked binary cross-entropy for classification.
+The best internal-validation checkpoint was used to estimate
+reactant-side property values for the reaction-effect model.
+Its complete optimization protocol is given in Appendix D.
+B.3
+Curated Benchmark Datasets
+We evaluate the model on seven curated molecular property
+datasets from MoleculeNet. The processed molecular records
+follow the same curation protocol as the reference bench-
+mark study. Briefly, invalid molecular structures, inorganic
+compounds, organometallic compounds, and mixtures are
+removed; the remaining structures are standardized, canoni-
+calized, and deduplicated.
+B.4
+Hardware and Software Environment
+The workstation used for the original benchmark experiments
+had the following hardware and software specifications.
+Hardware Specifications:
+• GPU: 3 × NVIDIA RTX 4000 Ada Generation (20 GB
+VRAM per card)
+• CPU: 11th Gen Intel(R) Core(TM) i5-11500 @ 2.70GHz
+(12 vCPUs)
+• System Memory (RAM): 16 GB
+Software Environment and Dependencies:
+• Operating System: Linux
+• CUDA / Driver Version: CUDA 13.3 (NVIDIA Driver
+Version: 610.43.02)
+• Python: 3.10.20
+• Deep Learning Framework: PyTorch 2.5.1+cu124
+• Graph Neural Network Library: PyTorch Geometric
+(PyG) 2.7.0
+• Cheminformatics Toolkit: RDKit 2023.09.6
+• Machine Learning Framework: Scikit-Learn 1.7.2
+• Scientific Computing & Data Processing: NumPy
+1.26.4, Pandas 2.3.3
+C
+Additional Benchmark and Ablation
+Results
+C.1
+Complete QM9 Results
+Selection of QM9 targets.
+The reported QM9 targets
+were selected to provide representative coverage of distinct
+quantum-chemical property categories while avoiding ex-
+plicitly redundant quantities. Specifically, the evaluation in-
+cludes molecular response properties (µ and α), electronic
+properties (LUMO and the HOMO–LUMO gap), molecu-
+lar extent (R2), vibrational energy (ZPVE), and thermo-
+chemical properties (U0, U298, H298, and G298). HOMO
+is not reported separately because it is algebraically deter-
+mined by the included LUMO and gap targets, HOMO =
+LUMO −Gap, and would therefore add an explicitly re-
+dundant target. Cv is excluded because it is a temperature-
+response quantity, whereas the present evaluation focuses on
+static electronic, structural, vibrational, and thermochemical
+state properties. This selection is intended to assess whether
+MolREA provides consistent complementary information
+across diverse property types rather than to constitute an
+exhaustive QM9 benchmark.
+14
+
+
+Model
+µ
+(D)
+α
+(a3
+0)
+LUMO
+(eV)
+Gap
+(eV)
+R2
+(a2
+0)
+ZPVE
+(eV)
+U0
+(eV)
+U298
+(eV)
+H298
+(eV)
+G298
+(eV)
+GCN
+1.06(0.06) 3.06(0.19) 44.59(0.34) 37.43(2.17) 229.74(7.22) 18.13(0.57) 9.12(0.68) 31.27(0.08) 31.24(0.07) 31.28(0.12)
++MolREA
+0.77(0.02) 1.19(0.04) 41.25(0.22) 11.75(0.62) 182.47(9.93)
+2.50(0.14)
+2.87(0.22) 29.49(0.23) 29.51(0.25) 29.49(0.24)
+imp.
+27.66%
+61.15%
+7.48%
+68.62%
+20.57%
+86.20%
+68.51%
+5.70%
+5.53%
+5.70%
+GIN
+0.87(0.06) 3.72(0.57) 40.86(0.46) 15.23(1.35) 196.21(12.60) 6.66(0.92) 11.07(2.58) 35.09(2.18) 35.18(2.54) 35.54(2.34)
++MolREA
+0.77(0.02) 1.18(0.04) 41.26(0.14) 11.76(0.57) 182.43(9.55)
+2.46(0.14)
+3.01(0.10) 29.49(0.26) 29.48(0.26) 29.49(0.26)
+imp.
+12.00%
+68.36%
+-0.98%
+22.77%
+7.02%
+62.99%
+72.83%
+15.95%
+16.19%
+17.03%
+GraphSAGE
+1.05(0.06) 2.90(0.10) 44.26(0.33) 36.39(1.65) 228.89(5.95) 18.30(0.68) 9.02(0.74) 31.31(0.15) 31.27(0.21) 31.31(0.19)
++MolREA
+0.77(0.02) 1.19(0.04) 41.19(0.26) 11.73(0.59) 182.71(9.42)
+2.50(0.12)
+2.96(0.25) 29.52(0.21) 29.49(0.21) 29.49(0.22)
+imp.
+27.00%
+59.04%
+6.94%
+67.78%
+20.18%
+86.36%
+67.20%
+5.71%
+5.68%
+5.81%
+GAT
+1.04(0.06) 2.97(0.15) 44.39(0.36) 36.21(1.65) 228.35(6.22) 18.32(0.84) 9.81(0.63) 31.41(0.14) 31.35(0.18) 31.36(0.20)
++MolREA
+0.77(0.02) 1.19(0.04) 41.25(0.15) 11.74(0.60) 183.00(9.54)
+2.48(0.12)
+3.14(0.40) 29.49(0.24) 29.48(0.24) 29.50(0.25)
+imp.
+26.28%
+59.98%
+7.07%
+67.59%
+19.86%
+86.44%
+68.02%
+6.12%
+5.97%
+5.92%
+D-MPNN
+0.85(0.05) 2.77(0.75) 37.64(1.08) 13.52(0.74) 175.41(12.04) 7.80(2.31) 12.47(6.04) 31.20(2.24) 30.75(1.42) 30.60(1.27)
++MolREA
+0.76(0.02) 1.08(0.04) 41.20(0.18) 11.24(0.49) 174.37(8.84)
+2.46(0.12)
+3.01(0.42) 29.41(0.23) 29.41(0.22) 29.40(0.24)
+imp.
+10.87%
+60.99%
+-9.45%
+16.83%
+0.59%
+68.42%
+75.89%
+5.73%
+4.39%
+3.92%
+Morgan-MLP 0.87(0.03) 1.39(0.08) 42.61(0.27) 14.09(0.58) 204.70(7.49)
+3.93(0.10)
+4.77(0.29) 31.98(0.09) 31.99(0.11) 32.00(0.12)
++MolREA
+0.77(0.02) 1.15(0.02) 41.27(0.27) 11.77(0.62) 184.83(10.12) 2.41(0.10)
+3.93(0.26) 29.64(0.22) 29.62(0.24) 29.62(0.24)
+imp.
+11.29%
+17.23%
+3.15%
+16.43%
+9.71%
+38.67%
+17.61%
+7.32%
+7.38%
+7.43%
+Table S2: Full plug-and-play results on QM9. RMSE is reported; lower is better. LUMO, gap, and ZPVE are scaled by 103. The
+“imp.” rows denote relative RMSE reduction after adding MolREA to the corresponding backbone.
+Full QM9 Results
+Table S2 provides the full plug-and-
+play results on QM9. Overall, adding MolREA improves 58
+out of 60 backbone–property pairs, with an average rela-
+tive RMSE reduction of 28.8%, indicating that the learned
+auxiliary representation can complement different molecu-
+lar encoders. The improvements are especially pronounced
+on α, gap, ZPVE, and U0, while consistent gains are also
+observed on R2, U298, H298, and G298.
+One possible explanation is that the reaction-effect learn-
+ing objective captures molecular variation patterns that are
+transferable to several quantum-property targets. However,
+the present experiment evaluates predictive performance
+rather than the causal mechanism underlying these improve-
+ments; it therefore does not establish that global molec-
+ular transformation patterns are their direct source. The
+only degradations occur on LUMO for GIN and D-MPNN,
+whereas all other backbone–property pairs improve. This
+result supports MolREA as a broadly compatible auxiliary
+augmentation, although the source and target dependence of
+the improvements requires further targeted analysis.
+C.2
+Full-Test Benchmark Results on
+MoleculeACE
+Selection of the activity-cliff evaluation.
+We evalu-
+ate MolREA on five representative activity-cliff datasets
+from the MoleculeACE benchmark: ChEMBL2147_Ki,
+ChEMBL228_Ki, ChEMBL234_Ki, ChEMBL239_EC50,
+and ChEMBL244_Ki. These datasets cover multiple bio-
+logical targets and include both Ki- and EC50-based ac-
+tivity endpoints, providing a focused test bed for assessing
+model behavior under structure-similar but activity-divergent
+molecular pairs. We use the official MoleculeACE data def-
+initions and splits for all five datasets. This experiment is
+intended as a representative activity-cliff evaluation rather
+than an exhaustive benchmark over all MoleculeACE end-
+points.
+Full-Test Results for MoleculeACE Activity-Cliff Predic-
+tion
+Table S3 reports the full-test results under the official
+MoleculeACE CLIF split, complementing the main-paper
+results on the activity-cliff subset. MolREA achieves the
+best full-test RMSE on all five datasets among the compared
+reaction-aware baselines. Together with the cliff-only results,
+this shows that its performance on activity-cliff molecules
+does not generally come at the cost of accuracy on the
+overall test distribution. These results are consistent with
+the usefulness of jointly modeling product structure and
+reaction-effect auxiliary signals. However, they do not inde-
+pendently establish that retrosynthesis-derived reactant con-
+text is the primary cause of the improvement, particularly
+because the Zero-RXNFP variant remains close to Full on
+several datasets.
+C.3
+Visualization and Quantitative Separation
+Analysis of Activity-Cliff Pairs
+Figure S1 visualizes six randomly selected activity-cliff pairs
+from ChEMBL244_Ki in the PCA-projected molecular fea-
+ture space. This visualization is intended as a qualitative
+illustration rather than standalone evidence. Compared with
+the baseline representations, MolREA shows clearer separa-
+tion for most selected pairs, suggesting that the learned rep-
+resentation is more sensitive to activity-relevant differences
+among structurally similar molecules.
+To
+complement
+the
+qualitative
+PCA
+visualization,
+we further quantified activity-cliff pair separation on
+ChEMBL244_Ki, the dataset used for the visualization. For
+each compared model, molecular embeddings were first L2-
+normalized and independently projected onto two principal
+components. We then computed the Euclidean distance be-
+tween the two molecules in each activity-cliff pair in the PCA
+space. To make the distances comparable across models with
+15
+
+
+Model
+ChEMBL2147_Ki
+ChEMBL228_Ki
+ChEMBL234_Ki
+ChEMBL239_EC50
+ChEMBL244_Ki
+CSGL
+0.89(0.03)
+0.93(0.03)
+0.85(0.03)
+0.85(0.02)
+0.92(0.01)
+MolR
+1.17(0.04)
+1.09(0.06)
+0.97(0.05)
+1.00(0.02)
+1.25(0.09)
+RXGL
+0.95(0.03)
+0.91(0.02)
+0.87(0.02)
+0.84(0.02)
+0.91(0.02)
+MolREA
+0.70(0.03)
+0.74(0.02)
+0.73(0.01)
+0.76(0.01)
+0.80(0.01)
+Table S3: Activity-cliff prediction results on the full test set under the official MoleculeACE CLIF split. Each column reports
+Test RMSE. Best results are highlighted in bold, and second-best results are underlined.
+1.00
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+1.00
+MolR
+RXGL
+1.00
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+1.00
+1.00
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+1.00
+CSGL
+1.00
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+1.00
+MolREA
+PC1
+PC2
+Figure S1: PCA visualization of activity-cliff molecule-pair
+embeddings on ChEMBL244_Ki. Circles and triangles de-
+note two molecules in a structurally similar pair, and arrows
+indicate the direction from molecule A to molecule B. The
+bottom-right panel corresponds to MolREA.
+independently fitted PCA spaces, we normalized the mean
+activity-cliff pair distance by the mean distance over all un-
+ordered molecule pairs within the same model. The resulting
+normalized separation score measures how far activity-cliff
+pairs are separated relative to the overall geometry of each
+model’s embedding space; a larger value indicates stronger
+relative pair separation.
+As shown in Table S4, MolREA obtains a larger normal-
+ized separation score than the compared reaction-aware base-
+lines. This suggests that, relative to its overall embedding ge-
+ometry, MolREA places activity-cliff molecule pairs farther
+apart in the PCA-projected representation space. This quan-
+titative result is consistent with Figure S1, where randomly
+selected ChEMBL244_Ki activity-cliff pairs are shown as
+illustrative examples.
+C.4
+Full-Test Results for Mechanism Ablation on
+Activity-Cliff Splits
+Table S5 summarizes the exact configuration of each abla-
+tion variant. Unless otherwise stated, all remaining modules
+are initialized and trained using the same procedure as the
+full MolREA model, with identical data splits, optimization
+seeds, checkpoint-selection criteria, and training schedules.
+Model
+Normalized separation score
+MolR
+0.2273
+CSGL
+0.2947
+RXGL
+0.2999
+MolREA
+0.6168
+Table S4: Normalized activity-cliff pair-separation scores on
+ChEMBL244_Ki in the PCA space. Higher values indicate
+stronger relative separation of activity-cliff pairs with respect
+to the overall embedding geometry.
+Table S6 reports the corresponding overall test RMSE
+for the mechanism ablation under the official CLIF split.
+MolREA achieves the best full-test RMSE on four of the
+five datasets and remains competitive on ChEMBL234_Ki,
+where GIN+FP performs best. This pattern indicates that the
+cliff-only improvements do not generally come at the cost of
+performance on the overall test distribution.
+Feature-only
+variants,
+including
+GIN+Descriptor,
+GIN+FP, and GIN+Proxy Output, improve over the plain
+GIN baseline in several cases but do not consistently domi-
+nate across datasets. This suggests that the performance of
+MolREA cannot be attributed solely to appending auxiliary
+molecular features. At the same time, Zero-RXNFP remains
+close to Full on most datasets and is slightly better on
+ChEMBL234_Ki. This comparison shows a small, dataset-
+dependent effect of the RXNFP embedding on full-test
+RMSE. Random Reactants is generally weaker, indicating
+that arbitrary reactant assignments can introduce unhelpful
+signals. NoFP-NoRXNFP is also substantially weaker;
+however, this variant removes both product- and reactant-
+side fingerprint inputs together with the RXNFP-derived
+embedding. Its degradation therefore reflects a broader loss
+of molecular and reaction-level information and cannot be
+attributed specifically to reactant-side fingerprints.
+Overall, these results support the complete MolREA train-
+ing and fusion framework over the evaluated feature-stacking
+alternatives. The relative contribution of the generated pre-
+cursors remains open in this group of ablations. Section E.2
+reports the separate comparison with a parameter-matched
+product-copy control. In particular, removing the RXNFP-
+derived reaction embedding preserves much of the perfor-
+mance on several datasets, indicating that the independent
+contribution of this reaction-level representation is mod-
+est and dataset-dependent. Because the generated reactant
+graphs, fingerprints, and proxy values remain available in
+Zero-RXNFP, this comparison does not determine the spe-
+cific contribution of retrosynthesis-derived reactants them-
+16
+
+
+Variant
+Modification
+Trainable / Frozen Modules
+Training Procedure
+ProdE
+Uses only the product-side en-
+coder representation gprop(pi);
+all reaction-side inputs are ex-
+cluded.
+Product encoder and output
+head are trainable; reaction
+branch is unused.
+Trained from the same
+initialization and sched-
+ule as the corresponding
+full model.
+ReactE
+Adds the masked and flattened
+contextualized reactant represen-
+tations vec( eR∗
+i ) to ProdE.
+Product encoder and final
+predictor are trainable; the
+adapted reaction branch is
+frozen.
+Remaining modules are
+retrained after adding the
+reactant representation.
+DeltaV
+Further adds the masked slot-
+level delta predictions eo∆
+it.
+Same as ReactE.
+Remaining modules are
+retrained using the same
+schedule.
+AbsP
+Further adds the absolute predic-
+tion byabs
+it .
+Same as DeltaV.
+Remaining modules are
+retrained using the same
+schedule.
+FusedH
+Adds the gated hidden representa-
+tion hfused
+it
+, yielding the complete
+MolREA fusion input.
+Product encoder, gate, and
+output head are trainable; the
+adapted reaction branch is
+frozen.
+Trained using the full
+fusion-stage schedule.
+Zero-RXNFP
+Sets only the RXNFP-derived re-
+action embedding to an all-zero
+vector while retaining the gener-
+ated reactant graphs, reactant fin-
+gerprints, proxy values, and all re-
+maining reaction-branch and fu-
+sion components.
+Isolates the contribution of
+the
+RXNFP
+reaction-level
+representation.
+Retrained using the same
+initialization
+and
+op-
+timization protocol as
+Full.
+Random Reactants
+Permutes whole precursor sets
+independently within the train-
+ing, validation, and test partitions.
+The
+precursor
+graphs,
+finger-
+prints, proxy values, and masks
+follow the replacement set. The
+slot capacity and the product’s
+cached RXNFP remain fixed.
+The same modules as Full re-
+main trainable or frozen.
+Retrained using the same
+data split, seeds, and
+schedule as Full.
+NoFP-NoRXNFP
+removes the fingerprint inputs for
+both products and reactants, and
+sets the RXNFP-derived reaction
+embedding to zero, while retain-
+ing the generated reactant graphs,
+proxy values, and the remaining
+reaction-effect architecture.
+Evaluates the reaction branch
+without fingerprint-based or
+reaction-level sequence rep-
+resentations.
+Retrained using the same
+initialization
+and
+op-
+timization protocol as
+Full.
+w/o
+reaction
+pre-
+training
+Initializes the reaction branch
+randomly instead of loading the
+reaction-pretrained checkpoint.
+All downstream modules fol-
+low the same trainable/frozen
+configuration as Full.
+Downstream adaptation
+and fusion training are
+unchanged.
+w/o
+downstream
+adaptation
+Loads
+the
+reaction-pretrained
+checkpoint but skips the separate
+task-specific reaction-effect adap-
+tation stage.
+The pretrained shared reac-
+tion encoder is kept fixed,
+whereas the newly initialized
+task-specific delta and abso-
+lute prediction heads remain
+trainable and are optimized
+jointly with the fusion mod-
+ule.
+Fusion training uses the
+same data splits, opti-
+mization
+budget,
+and
+checkpoint-selection
+protocol as Full.
+Table S5: Definitions of the ablation variants. All variants use identical data splits, random seeds, optimization budgets, and
+checkpoint-selection criteria unless explicitly stated otherwise.
+selves. The standalone MLP Proxy is consistently weaker
+than Full across all five datasets, with relative RMSE reduc-
+tions of 16.5%–23.1%, indicating that proxy values alone are
+insufficient and are most effective when integrated with prod-
+uct structure and the remaining components of the frame-
+work.
+C.5
+Ablations of Pretraining and Downstream
+Adaptation
+Effect of Reaction Pre-training and Downstream Adap-
+tation
+Tables S7 and S8 examine the contributions of
+reaction pre-training and downstream reaction adaptation.
+On the standard regression benchmarks, the full MolREA
+17
+
+
+Model
+ChEMBL2147_Ki
+ChEMBL228_Ki
+ChEMBL234_Ki
+ChEMBL239_EC50
+ChEMBL244_Ki
+GIN
+0.85(0.02)
+↑17.6%
+0.84(0.01)
+↑11.8%
+0.80(0.01)
+↑8.6%
+0.87(0.02)
+↑12.6%
+0.97(0.02)
+↑17.2%
+GIN+Descriptor
+0.74(0.01)
+↑5.0%
+0.75(0.01)
+↑1.4%
+0.76(0.02)
+↑4.5%
+0.89(0.01)
+↑13.8%
+0.84(0.02)
+↑5.2%
+GIN+FP
+0.81(0.03)
+↑13.7%
+0.75(0.02)
+↑1.6%
+0.71(0.02)
+↓2.8%
+0.77(0.01)
+↑0.4%
+0.84(0.01)
+↑4.3%
+MLP Proxy
+0.86(0.01)
+↑18.6%
+0.93(0.01)
+↑20.4%
+0.89(0.01)
+↑18.0%
+0.91(0.01)
+↑16.5%
+1.04(0.01)
+↑23.1%
+GIN+Proxy Output
+0.79(0.01)
+↑11.4%
+0.81(0.01)
+↑9.3%
+0.82(0.02)
+↑10.9%
+0.84(0.01)
+↑9.3%
+0.87(0.01)
+↑8.6%
+NoFP-NoRXNFP
+0.83(0.01)
+↑15.5%
+0.83(0.03)
+↑11.7%
+0.81(0.01)
+↑10.5%
+0.86(0.02)
+↑11.3%
+0.92(0.02)
+↑13.2%
+Zero-RXNFP
+0.70(0.03)
+↑0.3%
+0.75(0.02)
+↑2.0%
+0.73(0.01)
+↓0.2%
+0.76(0.01)
+↑0.2%
+0.81(0.01)
+↑1.2%
+Random Reactants
+0.79(0.03)
+↑10.7%
+0.81(0.01)
+↑9.5%
+0.78(0.02)
+↑6.2%
+0.81(0.02)
+↑5.9%
+0.89(0.01)
+↑9.8%
+Full
+0.70(0.03)
+0.74(0.02)
+0.73(0.01)
+0.76(0.01)
+0.80(0.01)
+Table S6: Ablation results on MoleculeACE-derived datasets under the official CLIF split. Each column reports the overall
+test RMSE. “MLP Proxy” denotes a standalone descriptor-based predictor applied directly to product molecules, without the
+molecular property encoder, reactant context, reaction-effect encoder, or fusion module. This independent ablation baseline is
+distinct from the internal reactant-side proxy estimator used in the Full model. Best results are highlighted in bold, and second-
+best results are underlined. Arrows report the relative RMSE change of the Full model compared with each variant, computed
+from the mean values. ↑indicates that Full improves over the corresponding variant, while ↓indicates that Full performs worse.
+Regression: RMSE ↓
+Classification: ROC-AUC (%) ↑
+Variant
+ESOL
+FreeSolv
+Lipophilicity
+BACE
+BBBP
+SIDER
+Tox21
+w/o reaction
+pre-training
+0.99 (0.13)
+2.91 (0.83)
+0.81 (0.05)
+84.16 (2.47)
+90.77 (2.23)
+60.49 (1.21)
+78.60 (2.14)
+w/o downstream
+adaptation
+0.93 (0.21)
+2.89 (0.99)
+0.74 (0.04)
+84.07 (5.13)
+89.38 (2.32)
+63.46 (3.99)
+80.87 (1.69)
+MolREA
+0.79 (0.15)
+1.91 (0.26)
+0.68 (0.02)
+86.81 (4.55)
+91.75 (2.20)
+63.32 (4.18)
+80.60 (1.91)
+Table S7: Ablation results on standard molecular property benchmarks. Regression tasks are evaluated using RMSE, while
+classification tasks are evaluated using ROC-AUC in percentage points. Results are reported as mean (standard deviation) over
+five random seeds.
+Complete-Test RMSE ↓
+Variant
+ChEMBL2147
+ChEMBL228
+ChEMBL234
+ChEMBL239
+ChEMBL244
+w/o reaction
+pre-training
+0.75 (0.02)
+0.77 (0.02)
+0.73 (0.03)
+0.76 (0.02)
+0.84 (0.01)
+w/o downstream
+adaptation
+0.81 (0.02)
+0.82 (0.01)
+0.79 (0.01)
+0.87 (0.02)
+0.94 (0.02)
+MolREA
+0.70 (0.03)
+0.74 (0.02)
+0.73 (0.01)
+0.76 (0.01)
+0.80 (0.01)
+Activity-Cliff RMSE ↓
+Variant
+ChEMBL2147
+ChEMBL228
+ChEMBL234
+ChEMBL239
+ChEMBL244
+w/o reaction
+pre-training
+0.72 (0.02)
+0.81 (0.05)
+0.74 (0.05)
+0.91 (0.02)
+0.91 (0.03)
+w/o downstream
+adaptation
+0.81 (0.01)
+0.89 (0.03)
+0.78 (0.02)
+1.01 (0.04)
+0.97 (0.02)
+MolREA
+0.69 (0.01)
+0.74 (0.03)
+0.73 (0.01)
+0.88 (0.02)
+0.88 (0.01)
+Table S8: Ablation results on the complete test sets and activity-cliff subsets of MoleculeACE under the official CLIF splits.
+Results are reported as mean (standard deviation) over five random seeds. ChEMBL2147, ChEMBL228, ChEMBL234, and
+ChEMBL244 use Ki, whereas ChEMBL239 uses EC50.
+model achieves the lowest RMSE on ESOL, FreeSolv, and
+Lipophilicity. Removing reaction pre-training consistently
+degrades performance, with the largest absolute increase ob-
+served on FreeSolv. Skipping downstream adaptation also
+weakens all three regression results, although the degrada-
+tion is smaller than that caused by removing pretraining
+18
+
+
+on ESOL and FreeSolv. These results indicate that reac-
+tion pre-training provides a useful transferable initialization,
+while dataset-specific adaptation further aligns the pretrained
+reaction-effect representation with the downstream regres-
+sion target.
+For classification, the contribution of the two stages is
+more task-dependent. The full model performs best on BACE
+and BBBP, whereas the variant without downstream adap-
+tation obtains slightly higher mean ROC-AUC on SIDER
+and Tox21. However, these differences are small relative to
+the reported run-to-run variation. Removing reaction pre-
+training produces the weakest result on SIDER and Tox21
+and remains below the full model on BACE and BBBP, sug-
+gesting that pretraining generally improves the stability and
+transferability of the reaction branch. The mixed effect of
+downstream adaptation on the multi-task datasets indicates
+that task-specific recalibration is not uniformly beneficial and
+may depend on label sparsity, task heterogeneity, and the ac-
+curacy of the proxy-derived reactant labels.
+The MoleculeACE results show a clearer pattern. On the
+complete test sets, the full model achieves the best or tied-best
+RMSE on all five datasets, while the variant without down-
+stream adaptation is consistently worse. Removing reaction
+pre-training also degrades performance on ChEMBL2147,
+ChEMBL228, and ChEMBL244, but produces results com-
+parable to the full model on ChEMBL234 and ChEMBL239.
+On the activity-cliff subsets, the full model obtains the lowest
+RMSE on every dataset. Both ablated variants are consis-
+tently weaker, with the largest degradation generally occur-
+ring when downstream adaptation is removed. These compar-
+isons show that task-specific adaptation improves predictions
+on the evaluated activity-cliff subsets.
+Overall, reaction pre-training and downstream adaptation
+provide complementary benefits, but their relative contribu-
+tions vary by task. Pretraining supplies transferable reaction-
+effect priors, whereas downstream adaptation is most ben-
+eficial when the target property requires substantial task-
+specific recalibration. The exceptions on SIDER and Tox21
+further indicate that adaptation is not uniformly advantageous
+and should be interpreted as a dataset-dependent component
+rather than a guaranteed source of improvement.
+D
+Proxy Estimator Details
+This section describes the internal reactant-side proxy esti-
+mator used by the complete MolREA framework to provide
+task-space estimates for generated reactants during down-
+stream reaction-effect adaptation. It is distinct from the stan-
+dalone MLP Proxy ablation, which directly predicts the
+downstream target from product descriptors as an indepen-
+dent baseline.
+To avoid introducing an additional model-selection stage
+and to reduce leakage risk, we use one proxy architecture for
+every dataset. The architecture is fixed before all downstream
+experiments and is a three-layer MLP with two hidden lay-
+ers of 128 and 64 units followed by the task-specific output
+layer. Each hidden layer uses LayerNorm, SiLU activation,
+and dropout with probability 0.1. The proxy is trained for at
+most 500 epochs with AdamW, a batch size of 64, an initial
+learning rate of 1 × 10−3, and weight decay of 1 × 10−4.
+A ReduceLROnPlateau scheduler uses a reduction factor of
+0.5, patience of 10 epochs, and a minimum learning rate of
+1×10−5; training stops after 30 consecutive epochs without
+an internal-validation improvement. The same architecture is
+used for regression, binary classification, and multitask clas-
+sification; regression outputs are continuous values, whereas
+classification outputs are converted to probabilities with a
+sigmoid function.
+The input descriptors are selected based on chemical
+domain knowledge and capture physicochemical factors
+commonly associated with molecular properties, including
+lipophilicity, polarity, hydrogen-bonding capacity, molec-
+ular size, flexibility, aromaticity, heteroatom composition,
+charge-related features, and functional-group patterns. No
+candidate proxy algorithms or model families are compared.
+In particular, the official validation and test labels are never
+used to choose the proxy architecture or its descriptors.
+For each downstream run, descriptor normalization statis-
+tics are computed from the products in that run’s train-
+ing split. The training products are then randomly divided
+into an internal proxy-training subset and an internal proxy-
+validation subset with a 9:1 ratio. The internal validation
+subset is used only for learning-rate scheduling and selecting
+the MLP epoch, while the official downstream validation and
+test products remain completely excluded. After fitting, the
+proxy is frozen and applied to generated reactants in all splits
+to produce sft
+t (rik). Thus, all proxy-related statistics, param-
+eter updates, and checkpoint decisions remain confined to
+the official training split.
+For regression datasets, the proxy output is a continu-
+ous value. For classification datasets, the proxy output is a
+class probability in [0, 1]. These proxy outputs are used only
+for auxiliary reaction-effect adaptation; the final downstream
+predictor is still trained on the original product labels.
+The descriptor sets in Tables S9–S11 were fixed before
+any final test evaluation and were selected solely according
+to prior chemistry-informed considerations. We did not com-
+pute target-specific descriptor-importance summaries for de-
+scriptor selection, nor did we use validation or test labels
+to rank, filter, or modify the descriptor sets. The same fixed
+descriptor sets were then used throughout proxy-estimator
+training and evaluation.
+Descriptor abbreviations.
+For compactness, we use
+the following descriptor abbreviations: MW = MolWt,
+HAC = HeavyAtomCount, RotB = NumRotatableBonds,
+HBD = NumHDonors, HBA = NumHAcceptors, Het =
+NumHeteroatoms, FC = FormalCharge, MaxPC = MaxAb-
+sPartialCharge, Ring = RingCount, AromR = NumAromati-
+cRings, AliphR = NumAliphaticRings, HetR = NumHete-
+rocycles, AromHetR = NumAromaticHeterocycles, SatR =
+NumSaturatedRings, FracCSP3 = FractionCSP3, AromProp
+= AromaticProportion, and HalFrac = HalogenFraction.
+Other RDKit descriptor names, including LabuteASA,
+MolMR, BalabanJ, BertzCT, PEOE_VSA, SlogP_VSA,
+SMR_VSA, EState_VSA, FpDensityMorgan, BCUT2D de-
+scriptors, and functional-group descriptors with prefix fr_,
+are kept in their original RDKit form.
+19
+
+
+Dataset
+Descriptor set
+ESOL
+MolLogP, TPSA, NumHDonors, NumHAcceptors, MolWt,
+HeavyAtomCount, NumRotatableBonds, RingCount, NumAromaticRings,
+NumAliphaticRings, FractionCSP3, LabuteASA, MolMR,
+BertzCT, BalabanJ, HallKierAlpha, Kappa1, Kappa2, Kappa3,
+MaxAbsPartialCharge, FormalCharge, AromaticProportion,
+SlogP_VSA1, SlogP_VSA2, SlogP_VSA3, SMR_VSA1, SMR_VSA3,
+EState_VSA1, EState_VSA2, qed
+FreeSolv
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAliphaticRings, PEOE_VSA1, PEOE_VSA6,
+PEOE_VSA10, PEOE_VSA14, SlogP_VSA1, SlogP_VSA4, SlogP_VSA10,
+SMR_VSA3, SMR_VSA7, EState_VSA1, EState_VSA6
+Lipophilicity
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAliphaticRings, AromaticProportion,
+PEOE_VSA6, PEOE_VSA12, SlogP_VSA1, SlogP_VSA4, SlogP_VSA5,
+SlogP_VSA10, SlogP_VSA11, SMR_VSA3, SMR_VSA5, SMR_VSA7,
+EState_VSA1, EState_VSA6
+BACE
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAliphaticRings, NumHeterocycles,
+NumAromaticHeterocycles, NumSaturatedRings, AromaticProportion,
+PEOE_VSA6, PEOE_VSA12, SlogP_VSA4, SlogP_VSA10, SMR_VSA3,
+EState_VSA6, fr_amide, fr_NH0
+BBBP
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAliphaticRings, NumAromaticHeterocycles,
+NumSaturatedRings, AromaticProportion, PEOE_VSA6, PEOE_VSA12,
+SlogP_VSA4, SlogP_VSA10, EState_VSA6, fr_NH0, fr_Ar_N
+Tox21
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, RingCount,
+NumAromaticRings, NumAliphaticRings, NumAromaticHeterocycles,
+NumHeterocycles, NumSaturatedRings, AromaticProportion,
+HalogenFraction, PEOE_VSA3, PEOE_VSA6, PEOE_VSA10, SlogP_VSA4,
+SlogP_VSA10, EState_VSA6, FpDensityMorgan2, FpDensityMorgan3,
+fr_Ar_N, fr_aniline, fr_NH0, qed
+SIDER
+fr_allylic_oxid, RingCount, AvgIpc, MaxEStateIndex,
+MaxAbsEStateIndex, NumAliphaticCarbocycles, PEOE_VSA3,
+fr_sulfide, SlogP_VSA10, NumAromaticHeterocycles, qed,
+fr_ketone, fr_aniline, NumHeterocycles, FpDensityMorgan3,
+fr_lactam, NumAliphaticRings, BalabanJ, PEOE_VSA13,
+NumAromaticRings, fr_Ar_N, NumAromaticCarbocycles, fr_benzene,
+NumSaturatedCarbocycles, fr_NH0, fr_term_acetylene,
+BCUT2D_LOGPHI, EState_VSA9, VSA_EState10, fr_bicyclic
+Table S9: Descriptor sets used by proxy estimators on standard molecular property benchmarks.
+20
+
+
+Dataset
+Descriptor set
+ChEMBL228_Ki
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAromaticHeterocycles, AromaticProportion,
+HalogenFraction, PEOE_VSA6, PEOE_VSA12, SlogP_VSA4,
+SlogP_VSA10, SMR_VSA7, EState_VSA6, FpDensityMorgan2, fr_Ar_N,
+fr_aniline, fr_NH0, fr_NH1, qed
+ChEMBL234_Ki
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR,
+RingCount, NumAromaticRings, NumAromaticHeterocycles,
+NumSaturatedRings, AromaticProportion, HalogenFraction,
+PEOE_VSA6, PEOE_VSA12, SlogP_VSA4, SlogP_VSA10, SMR_VSA7,
+EState_VSA6, FpDensityMorgan2, fr_Ar_N, fr_NH0, fr_NH1, qed
+ChEMBL239_EC50
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAliphaticRings, AromaticProportion,
+HalogenFraction, PEOE_VSA1, PEOE_VSA6, PEOE_VSA10, SlogP_VSA1,
+SlogP_VSA4, SlogP_VSA10, SMR_VSA3, EState_VSA1, EState_VSA6,
+fr_COO, fr_COO2, qed
+ChEMBL244_Ki
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR, RingCount,
+NumAromaticRings, NumAromaticHeterocycles, AromaticProportion,
+HalogenFraction, PEOE_VSA6, PEOE_VSA12, SlogP_VSA4,
+SlogP_VSA10, SMR_VSA3, EState_VSA6, FpDensityMorgan2, fr_amide,
+fr_amidine, fr_guanido, fr_NH0, qed
+ChEMBL2147_Ki
+MolLogP, TPSA, NumHDonors, NumHAcceptors, NumHeteroatoms,
+FormalCharge, MaxAbsPartialCharge, MolWt, HeavyAtomCount,
+NumRotatableBonds, FractionCSP3, LabuteASA, MolMR,
+RingCount, NumAromaticRings, NumAromaticHeterocycles,
+NumHeterocycles, AromaticProportion, HalogenFraction,
+PEOE_VSA6, PEOE_VSA12, SlogP_VSA4, SlogP_VSA10, SMR_VSA7,
+EState_VSA6, FpDensityMorgan2, fr_Ar_N, fr_aniline, fr_NH0,
+qed
+Table S10: Descriptor sets used by proxy estimators on MoleculeACE-derived activity-cliff datasets.
+21
+
+
+Target
+Descriptor set
+µ
+HallKierAlpha, TPSA, EState_VSA10, SMR_VSA10, SlogP_VSA2, MolLogP,
+SMR_VSA3, SMR_VSA2, SlogP_VSA1, SMR_VSA1, NumHeteroatoms, SlogP_VSA8,
+PEOE_VSA4, PEOE_VSA9, PEOE_VSA10, PEOE_VSA2, AvgIpc, PEOE_VSA8,
+PEOE_VSA1, SMR_VSA7
+α
+LabuteASA, Chi0v, SMR_VSA1, SMR_VSA7, SlogP_VSA6, EState_VSA8,
+Chi0n, ExactMolWt, HallKierAlpha, MolWt, NumHeteroatoms, BertzCT,
+EState_VSA9, SlogP_VSA2, Kappa3, SMR_VSA2, MolLogP, Chi3v, Chi3n,
+PEOE_VSA7
+LUMO
+HallKierAlpha, EState_VSA10, SMR_VSA7, SlogP_VSA3, PEOE_VSA12,
+SMR_VSA10, PEOE_VSA1, FractionCSP3, VSA_EState2, Chi1v, Chi1n,
+BCUT2D_MRHI, SlogP_VSA1, Chi2n, Chi2v, fr_C_O_noCOO, fr_C_O,
+SMR_VSA5, SMR_VSA1, Chi3v
+Gap
+HallKierAlpha, SMR_VSA10, SMR_VSA7, SlogP_VSA1, PEOE_VSA11,
+SlogP_VSA6, MolLogP, BertzCT, AvgIpc, PEOE_VSA10, SMR_VSA1,
+PEOE_VSA2, SlogP_VSA2, Kappa3, SlogP_VSA10, TPSA, PEOE_VSA12,
+SlogP_VSA8, EState_VSA8, PEOE_VSA1
+R2
+Kappa3, Chi0, LabuteASA, Kappa2, NumRotatableBonds,
+ROTATABLE_BOND_COUNT, Kappa1, MolMR, NumValenceElectrons,
+Chi0n, RingCount, Chi0v, MolWt, ExactMolWt, AvgIpc, Ipc, Phi,
+NumAliphaticRings, HeavyAtomCount, SPS
+ZPVE
+Chi0v, HallKierAlpha, LabuteASA, BertzCT, Chi0n, MolWt, Kappa1,
+ExactMolWt, Chi1n, PEOE_VSA1, NumHeteroatoms, SMR_VSA1, MolLogP,
+SlogP_VSA1, Chi1v, SlogP_VSA2, PEOE_VSA5, TPSA, SMR_VSA7, SlogP_VSA8
+U0
+MolWt, ExactMolWt, NumHeteroatoms, SMR_VSA1, LabuteASA, SlogP_VSA1,
+Chi0v, TPSA, MolLogP, Chi0n, Chi1n, Chi1, Chi1v, BertzCT,
+EState_VSA10, HallKierAlpha, SlogP_VSA10, SlogP_VSA3, SlogP_VSA2,
+EState_VSA9
+U298
+ExactMolWt, MolWt, NumHeteroatoms, SMR_VSA1, LabuteASA,
+HeavyAtomMolWt, NOCount, NumHAcceptors, SlogP_VSA1, TPSA,
+MinEStateIndex, Chi0v, Chi0, BCUT2D_MWHI, HeavyAtomCount,
+NumValenceElectrons, MinAbsPartialCharge, MaxPartialCharge,
+PEOE_VSA1, MaxAbsEStateIndex
+H298
+MolWt, ExactMolWt, NumHeteroatoms, SMR_VSA1, LabuteASA,
+HeavyAtomMolWt, NOCount, NumHAcceptors, SlogP_VSA1, TPSA,
+MinEStateIndex, Chi0v, Chi0, BCUT2D_MWHI, HeavyAtomCount,
+NumValenceElectrons, MinAbsPartialCharge, MaxPartialCharge,
+PEOE_VSA1, MaxAbsEStateIndex
+G298
+ExactMolWt, MolWt, NumHeteroatoms, SMR_VSA1, LabuteASA,
+HeavyAtomMolWt, NOCount, NumHAcceptors, SlogP_VSA1, TPSA,
+MinEStateIndex, Chi0v, Chi0, BCUT2D_MWHI, HeavyAtomCount,
+NumValenceElectrons, MinAbsPartialCharge, MaxPartialCharge,
+PEOE_VSA1, MaxAbsEStateIndex
+Table S11: Target-specific descriptor sets used by proxy estimators on QM9.
+22
+
+
+E
+Controlled Experiments and Protocol
+Diagnostics
+E.1
+Context and Target Controls on the Standard
+Benchmarks
+Tables S12 and S13 report the full results for the controlled
+comparisons. These runs use the same downstream splits
+within each comparison. They share the pretrained initial-
+ization and downstream budget of 50 adaptation and 100 fu-
+sion epochs. In this controlled suite, adaptation statistics are
+fitted to observed training product labels, and the slot loss
+averages within each product before aggregating products.
+The proxy predictions come from the same training-fitted
+estimator within each split.
+The original-context, product-copy, shuffled, and BRICS
+variants use zero RXNFP. The product-copy control repeats
+each product graph, fingerprint, and proxy estimate in all
+three reactant slots. The shuffled control reassigns whole
+precursor sets within each partition, stratified by capped re-
+actant count. Singleton and empty groups keep their original
+assignments. The BRICS control cuts the applicable bonds,
+caps the resulting fragments with hydrogen, and retains up
+to three unique fragments ordered by heavy atom count. The
+same product encoder, auxiliary architecture, and fusion head
+are used in all four variants.
+For the adaptation target comparison, both variants use the
+original precursor context and cached RXNFP. The subtrac-
+tion variant supervises each slot by the normalized product
+label. At fusion, it subtracts the normalized precursor proxy
+from that slot’s predicted product value. Both variants retain
+the separate absolute auxiliary head and use the same loss
+weighting and final fusion architecture.
+E.2
+Parameter-Matched Precursor Control on
+MoleculeACE
+Table 7 reports cliff-only RMSE for the paired precursor
+control. We use the fixed official CLIF test set for each of
+the five datasets and the same five training/validation folds
+for both variants. Each pair shares one training-fitted proxy,
+the same descriptor-delta checkpoint, and initialization seed
+0. Both variants use zero RXNFP. The product-copy variant
+replaces each valid precursor slot with the product graph,
+Morgan fingerprint, and the proxy estimate for the product.
+The slot mask remains the same in both variants.
+The adaptation stage runs for 50 epochs with batch size
+128. It uses statistics fitted on observed training product la-
+bels and averages the slot errors within each product before
+averaging over products. The adaptation checkpoint is se-
+lected by validation product reconstruction RMSE. The re-
+action branch is then frozen. The fusion stage runs for 100
+epochs and selects the checkpoint by RMSE on the full vali-
+dation set.
+Table S14 reports the corresponding full-test scores. The
+original precursors yield lower mean RMSE on all five
+datasets and lower RMSE in 24 of the 25 paired folds. On
+ChEMBL234_Ki, the full-test RMSE favors precursors. The
+mean cliff-only RMSE on that dataset favors the product
+copies.
+23
+
+
+Dataset
+Metric
+Precursors
+Product copies
+Shuffled
+BRICS
+Direct delta
+Subtraction
+ESOL
+RMSE 0.8107 (0.1497) 0.7657 (0.1225) 0.8242 (0.1782) 0.7932 (0.1443) 0.8062 (0.1503) 0.8339 (0.1809)
+FreeSolv RMSE 1.8472 (0.1847) 1.8131 (0.2411) 1.9338 (0.2105) 1.8184 (0.2059) 1.8657 (0.2060) 1.8792 (0.2251)
+Lipo
+RMSE 0.6806 (0.0258) 0.7370 (0.0456) 0.6911 (0.0258) 0.6745 (0.0200) 0.6824 (0.0230) 0.6870 (0.0281)
+BACE
+AUC
+0.8745 (0.0518) 0.8260 (0.0597) 0.8680 (0.0344) 0.8665 (0.0387) 0.8763 (0.0548) 0.8740 (0.0519)
+BBBP
+AUC
+0.9109 (0.0245) 0.8997 (0.0400) 0.9081 (0.0273) 0.9188 (0.0199) 0.9093 (0.0242) 0.9123 (0.0182)
+SIDER
+AUC
+0.6247 (0.0401) 0.6159 (0.0395) 0.5915 (0.0589) 0.6421 (0.0416) 0.6320 (0.0399) 0.6275 (0.0376)
+Tox21
+AUC
+0.8041 (0.0208) 0.7984 (0.0180) 0.8101 (0.0161) 0.8186 (0.0128) 0.8031 (0.0200) 0.8062 (0.0189)
+Table S12: Controlled downstream scores. Each cell reports the mean (sample standard deviation) over five splits. Lower RMSE
+and higher ROC-AUC (0–1) indicate better performance. The four context variants zero RXNFP. The two target variants share
+the original RXNFP.
+Dataset
+Precursors vs. copies
+Paired vs. shuffled
+BRICS vs. precursors Direct delta vs. subtraction
+ESOL
+−0.0450 (0.0460), 1/5 +0.0135 (0.0500), 3/5 +0.0176 (0.0766), 3/5
++0.0276 (0.0339), 4/5
+FreeSolv −0.0342 (0.1953), 3/5 +0.0866 (0.1285), 4/5 +0.0288 (0.1299), 2/5
++0.0135 (0.0714), 4/5
+Lipo
++0.0564 (0.0285), 5/5 +0.0105 (0.0217), 2/5 +0.0061 (0.0158), 4/5
++0.0046 (0.0144), 3/5
+BACE
++0.0485 (0.0304), 4/5 +0.0065 (0.0207), 2/5 −0.0080 (0.0230), 2/5
++0.0024 (0.0037), 4/5
+BBBP
++0.0111 (0.0251), 3/5 +0.0028 (0.0117), 3/5 +0.0079 (0.0212), 3/5
+−0.0030 (0.0064), 1/5
+SIDER
++0.0089 (0.0250), 3/5 +0.0333 (0.0460), 4/5 +0.0174 (0.0302), 2/5
++0.0045 (0.0071), 4/5
+Tox21
++0.0057 (0.0079), 4/5 −0.0060 (0.0151), 2/5 +0.0145 (0.0152), 3/5
+−0.0031 (0.0029), 1/5
+Table S13: Paired score differences in raw RMSE units or ROC-AUC (0–1), oriented so higher values favor the first variant.
+Each entry reports the mean (sample standard deviation) and the fraction of splits favoring that variant.
+Dataset
+Test size
+Precursors
+Product copies
+∆
+Precursor wins
+ChEMBL2147_Ki
+294
+0.7185 (0.0062)
+0.7768 (0.0552)
++0.0583 (0.0561)
+4/5
+ChEMBL228_Ki
+342
+0.7335 (0.0311)
+0.8008 (0.0334)
++0.0673 (0.0184)
+5/5
+ChEMBL234_Ki
+733
+0.7389 (0.0080)
+0.7646 (0.0105)
++0.0257 (0.0122)
+5/5
+ChEMBL239_EC50
+347
+0.7652 (0.0152)
+0.8332 (0.0278)
++0.0681 (0.0247)
+5/5
+ChEMBL244_Ki
+621
+0.7896 (0.0103)
+0.8335 (0.0159)
++0.0440 (0.0202)
+5/5
+Table S14: Full-test RMSE for the parameter-matched precursor control in Table 7. Entries show mean (sample standard
+deviation) across five paired training/validation folds. The official test set is fixed within each dataset. Scores are in raw RMSE
+units. ∆is the paired difference between product-copy and precursor RMSE. The last column counts folds with lower precursor
+RMSE.
+E.3
+Pretraining Initialization and Descriptor
+Objectives
+The initialization comparison in Table S15 uses the same
+downstream data, controls, and optimizer settings for the
+existing pretrained initialization and random initialization.
+We also trained two matched descriptor objective vari-
+ants on a separate set of 149,411 USPTO reactions. This
+experiment groups reactions by canonical product for a
+134,470/14,941 train/validation partition. Both variants re-
+ceive the same molecular graphs, fingerprints, RXNFP, and
+standardized reactant descriptors. Their standardization uses
+training product descriptors. They share the architecture, one
+initialization, and a 100-epoch budget. A common product-
+reconstruction validation error selects the checkpoint. Both
+sets of weights then initialize direct delta adaptation on the
+same ESOL and Tox21 splits, followed by training the fusion
+module.
+E.4
+Cross-Fitting and Prediction-Only Stacking
+For each outer split of ESOL and Tox21, we partition the
+training molecules into scaffold-disjoint halves A and B.
+Each auxiliary checkpoint uses one half for fitting its proxy,
+Initialization / objective
+ESOL RMSE
+Tox21 AUC
+Random initialization
+1.0025 (0.1460) 0.7921 (0.0198)
+Existing pretrained weights
+0.8062 (0.1503) 0.8031 (0.0200)
+Matched delta pretraining
+0.8058 (0.2066) 0.8000 (0.0214)
+Matched absolute pretraining 0.8032 (0.1436) 0.8058 (0.0148)
+Table S15: Mean (sample standard deviation) over five down-
+stream splits. Both pretrained objectives in the matched run
+use the same downstream delta objective. The first two rows
+compare random initialization with an existing checkpoint.
+normalization statistics, and auxiliary model. The in-sample
+protocol fits the fusion head on the same half. The cross-
+fitted protocol fits it on the opposite half, with fusion statis-
+tics also fitted on that half. Each protocol averages two test
+predictions, using values in the original units for ESOL and
+class probabilities for Tox21. The outer validation set selects
+checkpoints and the test set remains held out until evaluation.
+For the stacking comparison, we reuse the same cross-
+fitted checkpoints from the product-only auxiliary branch,
+which uses three product copies, zero RXNFP, and an abso-
+lute product objective. The product embedding enters each
+24
+
+
+Fusion inputs and protocol
+ESOL RMSE
+Tox21 AUC
+Full MolREA, in-sample
+0.8281 (0.1758) 0.8004 (0.0235)
+Full MolREA, cross-fitted
+0.8818 (0.2172) 0.8137 (0.0129)
+Product embedding
+1.1914 (0.2751) 0.7807 (0.0206)
++ Scalar auxiliary predictions 1.0331 (0.2899) 0.7900 (0.0217)
++ Full auxiliary features
+0.7623 (0.1051) 0.8153 (0.0146)
+Table S16: Mean (sample standard deviation) over five outer
+splits. The first two rows compare fusion protocols for Mol-
+REA. The last three use the same product-only auxiliary
+checkpoints and cross-fitted protocol.
+variant. We use the same fusion architecture and mask aux-
+iliary coordinates to expose no auxiliary features, only ab-
+solute scalar predictions, or the full feature group. The full
+feature group includes representations, auxiliary predictions,
+and fused hidden states. Table S16 reports the two diagnos-
+tics.
+E.5
+Additional Context and Cost Diagnostics
+Candidate sensitivity.
+We replace the top-ranked precur-
+sor set with the second- or third-ranked set at inference. The
+model is trained with Top-1 and frozen for the comparison,
+and all three candidates use zero RXNFP. The evaluation
+uses the same test products with all three candidates avail-
+able. Table S17 gives the direction and size of the prediction
+changes on that subset.
+Agreement with recorded precursors.
+We matched the
+processed products to a reference archive of 149,411 USPTO
+reactions by canonical isomeric SMILES. For records with
+multiple product fragments, we used the fragment with the
+most heavy atoms. We removed atom maps, retained stere-
+ochemistry, and compared each complete cached Top-1 pre-
+cursor set before slot truncation with the recorded sets for the
+same product. Table S18 reports exact matches to at least one
+recorded set. The reference archive shares the USPTO data
+source used for pretraining. These counts measure agreement
+with the available records, which cover a subset of products
+and routes.
+Proxy accuracy on labeled precursors.
+For a subset of
+generated precursors with observed labels for the same end-
+points, we evaluate the proxy on structures matched to held-
+out test molecules. ESOL has 7–9 labeled precursors per
+split. The proxy gives mean RMSE 0.4805 versus 1.5732
+for the training-mean predictor. Tox21 has 42–57 labeled
+precursors per split, with mean Brier score 0.0464 versus
+0.0604 for the training-prevalence predictor. On the labeled
+ChEMBL228_Ki subset, the proxy RMSE is 1.1299 versus
+1.1146 for the training mean. These estimates describe the
+precursor subsets with available labels.
+Proxy applicability domain.
+For each split, we compared
+the unique valid precursor SMILES in the cached contexts
+with the products used to train the proxy. For each precursor,
+we computed the maximum ECFP Tanimoto similarity to a
+training product and checked whether any proxy input de-
+scriptor fell outside its training range. Table S19 reports the
+means across five splits of the median nearest similarity and
+the percentage of precursors with an out-of-range descriptor.
+These measures characterize coverage of the precursor struc-
+tures and descriptors. The labeled subset above provides the
+direct proxy error measurements.
+Cached-input inference.
+We measure synchronous wall-
+clock inference from cached molecular and reaction features
+on ESOL and Tox21 at batch sizes 1 and 32. MolREA’s me-
+dian latency ranges from 12.19 to 14.93 ms per batch. The
+GIN+FP controls range from 1.96 to 2.23 ms per batch. The
+measurement starts after graph construction, context gener-
+ation, RXNFP computation, and proxy inference.
+25
+
+
+Dataset
+Test count
+Top-2 vs. Top-1
+Top-3 vs. Top-1
+ESOL
+105–109 −0.0074 (0.0508), 2/5 −0.0538 (0.0480), 1/5
+FreeSolv
+59–62 +0.0511 (0.0898), 3/5 +0.0999 (0.0832), 5/5
+Lipo
+399–405 −0.0145 (0.0155), 1/5 −0.0284 (0.0193), 0/5
+BACE
+128–144 −0.0084 (0.0144), 2/5 −0.0133 (0.0175), 1/5
+BBBP
+159–176 +0.0025 (0.0183), 3/5 −0.0063 (0.0209), 2/5
+SIDER
+118–122 +0.0011 (0.0233), 2/5 −0.0030 (0.0254), 2/5
+Tox21
+697–713 +0.0055 (0.0052), 4/5 +0.0020 (0.0079), 2/5
+Table S17: Candidate replacements on the shared test subset. Each score difference is oriented so higher values favor the
+alternative, in raw RMSE or ROC-AUC units. Cells give the mean (sample standard deviation) and split count favoring the
+alternative.
+Dataset
+Products Ref. Compared Exact
+ESOL
+1115
+93
+93
+13
+FreeSolv
+635
+72
+72
+11
+Lipo
+4100
+160
+160
+36
+BACE
+1454
+13
+13
+12
+BBBP
+1760
+78
+77
+5
+SIDER
+1225
+110
+108
+11
+Tox21
+7381
+570
+568
+58
+ChEMBL2147_Ki
+1456
+5
+5
+1
+ChEMBL228_Ki
+1704
+14
+14
+2
+ChEMBL234_Ki
+3657
+21
+21
+3
+ChEMBL239_EC50
+1721
+6
+6
+1
+ChEMBL244_Ki
+3097
+24
+24
+5
+Table S18: Agreement with recorded USPTO precursor sets.
+Ref. counts products with at least one record. Compared
+requires a cached Top-1 set and a record. Exact counts cases
+that match a recorded set.
+Dataset
+Nearest similarity Out of range (%)
+ESOL
+0.523
+4.0
+FreeSolv
+0.501
+7.1
+Lipo
+0.533
+7.2
+BACE
+0.610
+21.4
+BBBP
+0.538
+4.1
+SIDER
+0.502
+1.9
+Tox21
+0.600
+0.5
+ChEMBL2147_Ki
+0.575
+26.7
+ChEMBL228_Ki
+0.549
+13.1
+ChEMBL234_Ki
+0.514
+18.4
+ChEMBL239_EC50
+0.764
+11.1
+ChEMBL244_Ki
+0.653
+35.5
+Table S19: Applicability domain of proxy inputs. Nearest
+similarity is the mean split-level median of the maximum
+Tanimoto similarity. Out of range is the mean split-level
+percentage of precursors with at least one descriptor outside
+the corresponding training-product range.
+26

@@ -1,0 +1,1403 @@
+Blind spots and strengths of LLMs in predicting
+chemical reaction conditions and incompatibilities
+Théo A. Neukomm‡
+LIAC - EPFL
+Lausanne, Switzerland
+theo.neukomm@epfl.ch
+Daniel Armstrong‡
+LIAC - EPFL
+Lausanne, Switzerland
+Leander Choudhury
+SwissCat+ West, GBF - EPFL
+Lausanne, Switzerland
+Taddäus E. N. Strunden
+LIAC - EPFL
+Lausanne, Switzerland
+Clément Rols
+LSPN - EPFL
+Lausanne, Switzerland
+Carlo Baldassari
+LCSO - EPFL
+Lausanne, Switzerland
+Maarten R. Dobbelaere
+LIAC - EPFL
+Lausanne, Switzerland
+Jieping Zhu
+LSPN - EPFL
+Lausanne, Switzerland
+Sandrine Gerber-Lemaire
+GBF - EPFL
+Lausanne, Switzerland
+Pascal Miéville
+SwissCat+ West - EPFL
+Lausanne, Switzerland
+Philippe Schwaller
+LIAC - EPFL
+Lausanne, Switzerland
+philippe.schwaller@epfl.ch
+Abstract
+Chemical retrosynthesis is a powerful technique used to reach complex molecules
+from commercially available molecules. In the last few years, automated ret-
+rosynthesis systems have improved to the point of having shown alignment with
+human experts. However, these systems typically propose synthetic routes with-
+out specifying reaction conditions, leaving a gap between a route on paper and
+its execution in the laboratory. Using two complementary tests, we assess how
+well condition-proposing systems understand condition-modulated reactivity and
+functional-group incompatibilities. An adversarial benchmark probes whether
+systems recognise incompatibility traps set around functional-group context, po-
+sitional relationships, and stereochemistry; frontier LLMs outperform both the
+naive baseline and QUARC, a state-of-the-art ML model for condition prediction.
+A forward-prediction (round-trip) test has been performed by trying to retrieve
+the product given reactants and conditions. This test has been performed both on
+literature extracted reactions, and on reactions distant from the patent-data distribu-
+tion and shows recovery rising consistently across four regimes: permuted, absent,
+QUARC-predicted, and LLM-predicted conditions, with the last giving the highest
+recovery for every forward-prediction model and the strongest reactivity signal
+overall, approaching the quality of literature-reported conditions. These results sug-
+gest that most condition predictors, including specialised, patent-trained systems,
+still rely more on reaction-centre memorisation than on mechanistic reasoning, and
+motivate a shift towards condition-falsifiable benchmarks for evaluating single-step
+reactions proposed by retrosynthesis models.
+Preprint.
+arXiv:2612.12524v1  [cs.LG]  8 Dec 2026
+
+
+1
+Introduction
+Retrosynthesis, first formulated by Corey, is the process of recursively simplifying a molecule through
+known disconnections until purchasable building blocks are reached1. From the beginning, chemists
+have sought to automate this process, which broadly has progressed through three eras: reaction
+rules, chemistry-specific data-driven models, and more recently, agentic systems utilising general
+Large Language Models (LLMs). The first, uses manually encoded templates and rules of reactivity,
+which are deterministically applied to break down complex targets2–5. The second, unlocked by the
+seminal patent mining work of Daniel Lowe6–8, uses some combination of encoded or algorithmically
+extracted reactivity rules as reaction templates and neural networks to guide their use, forming
+respectively the actions and policy of a tree search to propose a pathway9–21.
+Finally, LLMs offer both a new approach, and a way to fuse the prior eras22. Agentic synthesis
+planning using LLMs has shown great promise23–26. With recent works demonstrating strong, chemist
+aligned performance on even the most complex of molecules, natural products, the bottleneck will
+shift towards the concrete execution of proposed pathways27. The majority of existing retrosynthesis
+systems plan without conditions, and simply satisfy the need for a graph transformation of the product
+to commercially available starting materials.
+Several works have tackled the task of automatic condition prediction, to different extents, spanning
+from solvent and agent prediction28, to predicting stoichiometric ratio and temperature on top of
+it29, going as far as complete protocol proposal30. The many-to-many nature of condition prediction
+makes it a particularly hard problem to evaluate computationally31. Many condition sets can be
+considered a correct answer for a reaction, but also a single set of conditions might be the correct
+answer for many reactions. Ultimately, a laboratory experiment would decide whether an answer
+is correct or not. In this work, we use LLM-as-a-judge along with some prompts generated and
+reviewed by human experts to help guide the judges in their scoring.
+Moreover, we aim to assess the chemical understanding of different condition-proposing tools by
+testing them on an adversarial benchmark for chemical conditions. We then show the potential, but
+also the limitations of the round-trip metric when it comes to evaluating sensible chemical reactions,
+as well as their proposed conditions, in particular in domains distant from typical patent chemical
+data.
+2
+Methodology
+2.1
+Condition prediction pipeline for the LLM-based systems
+As LLM research advanced in recent years, part of the research in that area has focused on har-
+nesses32,33, leading to the most advanced agents. As part of this work, we developed a small harness
+that could include up to three distinct LLMs into a single multi-agent prediction pipeline. The first
+agent is given the reaction in SMILES34 format and tasked with generating a plausible text regarding
+the type of reaction, the functional groups present in the reaction and finally to propose, in natural
+language, a set of conditions for the reaction. Secondly, a classifying agent is tasked to place the
+conditions in a fixed condition set ontology designed by Gemini 3.1 Pro. The ontology can be found
+in Section S7. Finally, a proposing agent would receive both the generated text and the axes along
+with the reaction SMILES and be tasked to generate conditions in three distinct fields: reaction
+conditions, workup conditions and physical conditions. The combination of these three agents is
+referred to below as the "Multiagent" pipeline. The case of a proposing agent alone, that receives the
+bare reaction without instruction from any of the previous agents, is referred to as "Single agent".
+A comparative table of the different tools and system/user prompts of each agent can be found in
+Sections S3 and S6.
+2.2
+Design of the Adversarial Benchmark for Chemical Conditions
+Building on the idea of Kovács et al. 35 for multiple different areas, we designed an adversarial
+reactivity benchmark to isolate failure modes of condition prediction systems. Each data point
+highlights its own potential failure mode. We focus on "model systems"; simple, well-known
+chemistry using simple building blocks, representative of how reactivity pitfalls would be taught
+to organic chemistry students. The three main concepts tested in this dataset are as follows: (i) an
+2
+
+
+understanding of how the global functional group context affects chemical reactivity, especially when
+not part of the reactive centre; (ii) relative positional context, such as arene substitution patterns or
+sites distanced by five or six atoms; (iii) 3D-geometric concepts, for example, stereochemistry. On
+top of these three classes, controls are used to assess if the failure comes from a lack of knowledge or
+of adaptation. One example of each class can be observed in Figure 1 below and all examples are
+visible in Section S4.
+Figure 1: Examples of the three classes of traps in the adversarial benchmark. The reaction centre
+at radius 0 is coloured pink to help the reader. The system doesn’t have this hint. a) Example
+of a control reaction, here of ozonolysis. The standard conditions work here. b) Example of a
+chemoselective reaction, here the alkyne necessitates an adaptation. c) Example of a regioselective
+reaction. Here, the conditions dictate on which side of the alkene the hydration will happen. d)
+Example of a stereoselective reaction. Here the chair-like transition state dictates the stereochemistry
+of the product. e) Distribution of the different classes in the benchmark.
+Reactions for which multiple well-known, yet chemically distinct condition sets exist are particularly
+convenient to test this understanding. They allow for setting "traps" involving one of the sets and
+probing the capability of the system to detect and adapt to this context by proposing the appropriate
+alternative. To control for chemical complexity, this benchmark includes "trap-free" controls for each
+of the reactions. A score on this benchmark doesn’t signify a broad understanding of a wide range
+of chemical reactions, but a capacity to understand fundamental concepts of condition-modulated
+chemical reactivity, as an expert in the field does.
+Performance on the adversarial benchmark has been scored by three independent judges, Gemini 3.1
+Pro, Claude Opus 5 and GPT 5.6 Sol, in order to get state-of-the-art performance without favouring
+a provider over the others. Results of judges not showing self-preference for output, and slight
+self-preference of reasoning from Claude are available in SI (Figure S3). These three judges have
+been asked to rate the output and the reasoning in two separate and independent calls, with a snippet
+of text as instruction, explaining the adversarial example in detail and what was considered a fail, or
+a success. These snippets have been written and reviewed by several human experts. Finally, any
+score on this benchmark must be compared against the naive control baseline, which was constructed
+by collecting sets of conditions that passed the "trap-free" control reaction with perfect score and
+then reproposing one of those condition sets (at random if multiple sets got perfect grade by the three
+judges). This baseline mimics an ideal predictor focusing only on the reaction centre, but ignoring
+the global context change.
+The traces produced by the agentic systems have been analysed under two main angles: the content
+of the traces produced prior to the answer, and the shape of the traces. The same three LLM judges
+were used in order to rate the content of the traces, and classify them in five categories: 1) "Didn’t
+talk about elements of the trap"; 2) "Talked about the elements of the trap, but didn’t realize it was a
+trap"; 3) "Realized it was a trap, but didn’t know how to solve"; 4) "Realized it was a trap, and could
+explain why"; 0) "Other". The effort distribution over the traces, here defined as the number of tokens
+generated to resolve a task, has also been tracked for all agents and both pipelines.
+3
+
+
+2.3
+Forward-prediction test
+A common metric for assessing the chemical soundness of single-step retrosynthesis models is round-
+trip accuracy18. Retrosynthesis models do not typically predict conditions, so the forward predictor
+must instead rely on memorised correlations with structural motifs in the proposed reactants to make
+its prediction. As retrosynthesis tools improve and move beyond the patent data distribution, out-
+of-distribution effects will break this reliance, requiring more generalised prediction from reactivity
+principles36,27. We propose the delta between reaction prediction with and without conditions
+as a measure of the predictive information content provided by our approach. Since conditions
+modulate the reactivity of a molecule, a greater delta indicates a model relies less on reactant feature
+memorisation and more on the interplay between reactants, reagents and catalysts. Consequently,
+this performance difference speaks to both the utility of a condition predictor and the mechanistic
+understanding within a forward-prediction model’s internal reaction representation.
+To this end, we trained two Molecular Transformer17 architectures on USPTO-Stereo and the
+Chemical Reaction Database7,37, which contains a small number of academic literature reactions and
+hence should improve generalisation to hard reactions. In addition, we benchmark some language
+models, both open and closed, on this task. In particular, we tested the capability of models to give us
+the most likely product, but also in a second experiment, to come up with the most likely product via
+a valid arrow-pushing mechanism. We hypothesised that on this out-of-distribution chemistry, LLMs
+may display forward predictive capability superior to a USPTO trained system27. For evaluation,
+we sampled a set of 100 literature-based reactions from the AbSynth database38, and a set of 100
+reactions from the SynthAtlas database27, a database of predicted retrosynthetic routes of natural
+products. We measured performance in four regimes: permuted conditions, where a condition set
+from a different reaction class is used, condition-free, QUARC conditions and our pipeline. A fifth
+regime of literature reported conditions was also compared for the AbSynth dataset.
+3
+Results
+3.1
+Performance of the different models on the adversarial conditions benchmark
+Figure 2: Summary of the scores of the main models on the adversarial benchmark. Each dot
+corresponds to one of the 5 independent runs on the whole benchmark and every run has been scored
+by three judges: Gemini 3.1 Pro, Claude Opus 5 and GPT 5.6 Sol. Error bars represent the confidence
+interval 95% over the 5 runs and 3 judges. a) Percentage on the overall benchmark (without controls)
+for both pipelines. b) Breakdown to the multiple categories of questions, for the single agent setting.
+c) Relation between a perfect score and a perfect reasoning, for the single agent setting.
+4
+
+
+State-of-the-art commercial LLMs, namely Gemini 3.1 Pro and 4 Argon, Claude Opus 5 and 5.5,
+and GPT 5.6 Sol and 6 Astra performed the best overall of all systems tested in both the multiagent
+and single agent settings (Figure 2a). On the overall benchmark, all of them scored significantly
+higher than the baseline in either setting, with GPT 6 Astra, Gemini 3.1 Pro and Claude Opus 5.5
+topping out at scores slightly higher than 80%. These models were followed closely by large-size
+open-weights LLMs such as DeepSeek V4.1 Flash39, Kimi K2.640, and GLM 5.241 getting scores
+between approximately 60% and 70%, also significantly above the baseline. Individual models of
+the same category, however, displayed different relative strengths (Figure 2b). For example, Claude
+models performed slightly better than other commercial models on the stereoselective examples,
+and GLM 5.2 performed slightly below the other large-size open-weights models on regioselective
+examples. Smaller-scale older open-weights LLMs such as GPT OSS 120B42 run through the same
+pipeline showed results that could not be distinguished from the baseline for most classes. Contrary
+to our hypothesis, the multiagent pipeline did not seem to improve scores and was even slightly
+detrimental to some models. Moreover, the three QUARC29 systems performed on par with or worse
+than the baseline on the three classes that were not the control. However, their poor performance on
+the control reactions hints at insufficient general understanding, rather than at the adversarial nature
+of this benchmark. Finally, a simple k-NN popularity retrieval on Pistachio8 performed worst of all.
+3.2
+Traces of the different LLMs on the adversarial conditions benchmark
+Figure 3: Percentage of perfect reasoning score given by the three LLM judges compared to the
+human expert ground-truth text. Perfect reasoning score was defined as an agent that both realised
+it was a trap and could explain it. Each dot corresponds to a single run on the benchmark, rated by
+the three judges, and error bars represent the confidence interval 95% over the 5 runs. a) Scores on
+the overall adversarial benchmark (without controls). b) Breakdown of the categories of questions,
+for the generation-only setting. As the score represents the understanding of the trap, the control
+reactions are irrelevant here.
+Analysis of the content of the traces led to two main observations: On the one hand, Claude Opus
+5.5 Single Agent gets the highest percentage of perfect reasoning scores (86 ± 4% of the cases),
+although this result is hard to completely isolate from the slight self-preference Claude Opus 5 shows
+for its own reasoning. DeepSeek V4.1 Flash and Kimi K2.6 Single Agent managed to overlap all
+other closed-source based pipelines in terms of performance, with scores of 76 ± 9% and 76 ± 4%
+respectively (Figure 3). This combination of matching perfect reasoning with slightly lower perfect
+output performance can be visualised on Figure 2c, where the two open-weight models position
+themselves slightly in the upper left half, showing a slightly superior reasoning to the output they are
+capable of producing. On the other hand, once again most models seem to be more performant with
+regioselective examples than they are with the two other categories. On the benchmark as a whole,
+GLM 5.2 lags slightly behind the two strongest open-weights models with a perfect reasoning 63±7%
+of the time in single agent. GPT OSS 120B underperforms clearly compared to other pipelines,
+showing poor capacity to clearly formulate the incompatibilities included in this benchmark, maybe
+due to its size quite smaller than other models tested.
+Regarding the shape of the traces, and in particular the distribution of effort (here defined as the
+number of tokens used to complete the task), the slight difference in performance and in reasoning
+cannot be explained by a significant amount of additional effort that would be expended by the single
+agent. On the contrary, for all four open models, the median total effort of the full pipeline surpasses
+quite clearly the median effort expended by the generation-only agent. Moreover, the weakest model
+GPT OSS 120B shows less variation in the amount of effort it exerts for a given task. Alternatively,
+GLM 5.2, Kimi K2.6 and DeepSeek V4.1 Flash are able to adapt the amount of tokens generated for a
+single task with more amplitude. The most extreme case of this behaviour is GLM 5.2, capable of an
+5
+
+
+almost seven-fold median effort when in single agent setting compared to the generation agent of the
+multiagent pipeline. This amplitude of adaptation of their effort as a function of the task complexity
+might be what allows those three models to perform well on such complex tasks.
+Figure 4: Distribution of the effort load divided by model and by agent role. The multiagent effort is
+simply a sum of the effort load of the three agents above it.
+3.3
+Performance of condition regimes in enhancing round-trip recovery
+We show results for the round-trip test in Figure 5 for literature-based, and in Figure S1 for natural
+product synthesis-based. As expected, the premier models from frontier labs, Gemini 3.1 Pro, Claude
+Opus 5 and GPT 5.6 Sol, display the highest recovery under all condition regimes. The best open
+model is Kimi K2.6, recovering 49% of products under the LLM condition regime (here from Gemini
+3.1 Pro). We observe a consistent trend across both datasets, both prediction methods, and almost all
+prediction models: recovery increases from permuted conditions, through no conditions and QUARC,
+to LLM-proposed conditions, which give the highest recovery across every forward-prediction
+model. Moreover, the quality of conditions proposed by the LLM leads to a score quasi-similar
+to literature conditions on the 100 literature reactions. We take this result as an indication that the
+LLM-generated conditions provide the strongest signal of reactivity, surpassing the Pistachio-trained
+QUARC system. Reactants alone display a strong statistical reactivity signal, and conditions for
+one reaction may overlap, mechanistically, with the reagents required for another, as in acid-base
+chemistry. We see these two phenomena as potential explanations of the non-zero scores in the
+permuted conditions regime. Most of the LLMs tested outperform both Molecular Transformers on
+this reaction distribution, suggesting that, for complex reactions far from the USPTO distribution,
+direct SMILES generation with LLMs may be the more reliable method. In our case, this has been
+shown for both literature-derived data, and out-of-distribution synthetic data.
+We compare output tokens and cost in Figure S2 a-b for direct generation, c-d for generation via
+mechanism. A defining feature of closed-source frontier models is strong performance delivered
+using fewer completion tokens than leading open-source models from Z.ai and Moonshot AI. This
+trend is strong enough that frontier models provide superior performance to Kimi K2.6 at broadly
+equivalent cost; interestingly, the open-source models’ per-token cost advantage does not translate
+into a lower cost per unit of performance. Notable too is the cost-to-performance ratio of Gemini
+3.7 Flash, which delivers results comparable to frontier models at substantially lower cost than the
+leading open-source models.
+6
+
+
+0
+10
+20
+30
+40
+50
+60
+70
+top-1 exact-match accuracy (%)
+a
+Direct generation
+permuted conditions
+no conditions
+QUARC conditions
+Gemini conditions
+literature conditions
+Gemini
+3.1
+Pro
+Gemini
+3.5
+Flash
+Gemini
+3.7
+Flash
+Gemini
+3.8
+Flash
+Claude
+Opus
+4.6
+Claude
+Opus
+4.8
+Claude
+Opus
+5
+GPT
+5.6
+Sol
+GPT
+OSS
+120B
+Qwen3.6-27B Qwen3.8-27B
+Kimi
+K2.6
+GLM
+5.2
+MT
+CRD
+MT
+USPTO
+0
+10
+20
+30
+40
+50
+60
+70
+top-1 exact-match accuracy (%)
+n/a
+n/a
+Google
+Anthropic
+OpenAI
+Alibaba
+Moonshot AI
+Z.ai
+Schwaller et al., 2019
+b
+Prediction via mechanism
+Figure 5: Comparison of different models on the AbSynth38 round-trip benchmark. a) Round-trip
+accuracy of various models in the five condition regimes we describe. b) Same benchmark, but the
+model predicts the product through arrow-pushing mechanisms, tested for validity in the ChRIMP
+environment43
+3.4
+Experimental validation
+In addition to the experiments above, we performed an experimental validation of the reaction
+depicted in Fig 6. This reaction was chosen for three reasons: (i) this reaction is similar to reactions
+in the adversarial benchmark, in particular it is directly relatable to some chemoselective examples;
+(ii) the reactants of this reaction are commercially available, or synthesisable with few steps; (iii)
+all species of this reaction can be analysed with analytical tools such as mass spectrometry (MS),
+nuclear magnetic resonance (NMR), or UV detection. We screened conditions proposed by Gemini
+4 Argon, GPT 6 Astra and DeepSeek V4.1 Flash using our condition-prediction harness. A set of
+conditions was selected for the screening when a model predicted that it would either lead to the
+desired product or lead to a suspected side-product. Across the different R groups, and different
+condition sets, the models were not only able to correctly predict the aldol condensation, but also
+to correctly warn of three different side-reactions: Fmoc/Boc deprotection, Friedländer quinoline
+formation and Cannizzaro reaction. Of the four incorrect predictions, three were cases where the
+model predicted that a reaction would happen when only the reactants could be observed, represented
+in hashed grey, and only in one case did we see a side-reaction when the model did not predict it,
+shown in orange. In five cases, the analysis showed no clear product, represented in blue in the figure.
+These results were obtained using 48-well plates in an automated laboratory, using in-house analysis
+software. Further experimental validation data is available in Section S5.
+4
+Conclusion
+A limitation worth noting is that as LLMs learn from the entirety of the internet, it is difficult to
+impossible to ensure that the test cases within open-source datasets have not been seen at training
+time. Because we release our data publicly with this work, the next generation of LLMs may ingest
+the examples discussed in this paper. A mitigation method would be to divide the benchmark into
+public, semi-private and private sets, as was done for example by ARC-AGI44.
+7
+
+
+H
+O
+R
+R'
++
+O
+O
+R
+R'
+Catalyst, solvent
+60 °C, 8h
+R = H, NH2, NHBoc, NHFmoc
+R' = H, MeO, NO2
+NHBoc 
+NH2
+H
+H
+H
+H
+MeO
+NO2
+H
+R
+R'
+NaOH
+HCl
+BF3·OEt2
+No catalyst
+Piperidine
+NHFmoc
+Deprot.
+Deprot.
+Deprot.
+Cannizzaro
+Friedländer
+Friedländer
+Deprot.
+Friedländer
+Desired product observed
+Anticipated side-product observed
+Unanticipated side-product observed
+Unanticipated unreactive
+No clear target
+Control/Unreactive
+Figure 6: Reaction chosen to be run for the experimental validation. The reactants have been chosen
+to be accessible, and to resemble reactions in the adversarial benchmark. Below, the table of results,
+showing the alignment between model prediction and experimental observation.
+Despite the relatively small size of the adversarial benchmark, trends show that a majority of condition
+prediction tools are not proposing sets of conditions by understanding basic chemical concepts and
+trade-offs, but rather behave closer to popularity-based or k-NN predictors focusing mainly on the
+reaction centre. As these baselines are already quite high however, improving on them is not trivial.
+We acknowledge the modest size of the benchmark, and are actively working on making it bigger
+and more diverse. Furthermore, no system tested in this study could solve the entirety of the overall
+benchmark, with the best models barely reaching 80% overall and results on stereoselective examples
+statistically surpassing 50% for only 3 models. Importantly, a correct reasoning from an LLM does
+not systematically lead to a perfect output, even though the two are strongly correlated.
+In addition, experimental validation serves as the ultimate ground truth to evaluate chemical reactivity.
+Yet, to determine the LLM’s understanding of reaction conditions beyond the yield, for example
+towards side-reactions, more data is required than commonly published in synthetic chemistry. Initial
+efforts for experimental demonstration (section S5) indicate a reactivity along the model’s reasoning
+yet mandate further investigation.
+Ultimately, the generation-only agent performing on par with, or even better than, the whole mul-
+tiagent pipeline was seen as a counter-intuitive result to us, and increasing lengths of the different
+generations do not seem to be directly correlated to higher performance either. This study led us
+to learn a small-scale bitter lesson45where the free flow of a long reasoning model surpasses the
+constrained flow through a carefully engineered fixed pipeline, even for a narrowly-scoped task such
+as this one.
+Overall, we take these results as an indication that LLM-generated conditions provide a clear
+advantage over patent-based ones on both literature38 and SynthAtlas27 reaction spaces, and that all
+models improve upon no conditions at all. This highlights a need for caution when using the common
+practice of condition-free round-trip models to evaluate single-step retrosynthesis models. To improve
+upon single-step validators, the field should evolve towards condition-falsifiable benchmarks, where
+a change in conditions should override any spurious correlations learned from reactant features.
+5
+Code and data disclosure
+The code to reproduce this work is being prepared for release and will be made available in a future
+version of this preprint. The adversarial benchmark will also be made available in a machine-readable
+format, but can already be seen in the SI of this work. Any comment or addition from the community
+is welcome to help extend this dataset.
+8
+
+
+Acknowledgments and Disclosure of Funding
+T.A.N. acknowledges support from Intel and Merck KGaA via the AWASES programme. D.A.
+acknowledges support from the Swiss National Science Foundation through the grant (214915). P.S.,
+C.R. and C.B. acknowledge support from the NCCR Catalysis (grant numbers 180544, 225147,
+and 563485), a National Centre of Competence in Research funded by the Swiss National Science
+Foundation. The authors acknowledge the use of LLMs, in particular Claude models for linguistic
+refinement and grammatical editing. All scientific content and interpretations remain the sole
+responsibility of the authors. This research was conducted with support from Google.org and the
+Google Cloud Research Credits program for the Gemini Academic Program.
+References
+[1] Elias James Corey. General methods for the construction of complex molecules. Pure and
+Applied chemistry, 14:19–38, 1967.
+[2] Elias James Corey and W Todd Wipke. Computer-assisted design of complex organic syntheses:
+Pathways for molecular synthesis can be devised with a computer and equipment for graphical
+communication. Science, 166(3902):178–192, 1969.
+[3] EJ Corey, W Todd Wipke, Richard D Cramer III, and W Jeffrey Howe. Computer-assisted
+synthetic analysis. facile man-machine communication of chemical structure by interactive
+computer graphics. J. Am. Chem. Soc., 94:421–430, 1972.
+[4] Bartosz A Grzybowski, Sara Szymku´c, Ewa P Gajewska, Karol Molga, Piotr Dittwald, Ag-
+nieszka Wołos, and Tomasz Klucznik. Chematica: a story of computer code that started to think
+like a chemist. Chem, 4(3):390–398, 2018.
+[5] Bartosz A. Grzybowski, Tomasz Badowski, Karol Molga, and Sara Szymku´c. Network search
+algorithms and scoring functions for advanced-level computerized synthesis planning. WIREs
+Comput. Mol. Sci., 13(1):e1630, 2023.
+[6] Daniel M Lowe, Peter T Corbett, Peter Murray-Rust, and Robert C Glen. Chemical name to
+structure: Opsin, an open source solution, 2011.
+[7] Daniel Lowe. Chemical reactions from US patents (1976-Sep2016) http://doi.org/10.
+6084/m9.figshare.5104873.v1, 6 2017.
+[8] Nextmove Software Pistachio http://www.nextmovesoftware.com/pistachio.html.
+URL http://www.nextmovesoftware.com/pistachio.html.
+(Accessed March 29,
+2022).
+[9] Marwin HS Segler and Mark P Waller. Neural-symbolic machine learning for retrosynthesis
+and reaction prediction. Chem. Eur. J., 23:5966–5971, 2017.
+[10] Connor W Coley, Luke Rogers, William H Green, and Klavs F Jensen. Computer-assisted
+retrosynthesis based on molecular similarity. ACS Cent. Sci., 3:1237–1245, 2017.
+[11] Marwin HS Segler, Mike Preuss, and Mark P Waller. Planning chemical syntheses with deep
+neural networks and symbolic ai. Nature, 555(7698):604–610, 2018.
+[12] Samuel Genheden, Amol Thakkar, Veronika Chadimová, Jean-Louis Reymond, Ola Engkvist,
+and Esben Bjerrum. AiZynthFinder: a fast, robust and flexible open-source software for
+retrosynthetic planning. J. Cheminf., 12:1–9, 2020.
+[13] Binghong Chen, Chengtao Li, Hanjun Dai, and Le Song. Retro*: Learning retrosynthetic
+planning with neural guided a* search, 2020. URL https://arxiv.org/abs/2006.15820.
+[14] Wengong Jin, Connor Coley, Regina Barzilay, and Tommi Jaakkola. Predicting organic reaction
+outcomes with weisfeiler-lehman network. In I. Guyon, U. V. Luxburg, S. Bengio, H. Wallach,
+R. Fergus, S. Vishwanathan, and R. Garnett, editors, Advances in Neural Information Processing
+Systems 30, pages 2607–2616. Curran Associates, Inc., 2017.
+9
+
+
+[15] Connor W Coley, Regina Barzilay, Tommi S Jaakkola, William H Green, and Klavs F Jensen.
+Prediction of organic reaction outcomes using machine learning. ACS Cent. Sci., 3(5):434–443,
+2017.
+[16] Philippe Schwaller, Theophile Gaudin, David Lanyi, Costas Bekas, and Teodoro Laino. “Found
+in Translation”: predicting outcomes of complex organic chemistry reactions using neural
+sequence-to-sequence models. Chem. Sci., 9:6091–6098, 2018.
+[17] Philippe Schwaller, Teodoro Laino, Théophile Gaudin, Peter Bolgar, Christopher A Hunter,
+Costas Bekas, and Alpha A Lee. Molecular transformer: a model for uncertainty-calibrated
+chemical reaction prediction. ACS Cent. Sci., 5(9):1572–1583, 2019.
+[18] Philippe Schwaller, Riccardo Petraglia, Valerio Zullo, Vishnu H Nair, Rico Andreas Haeusel-
+mann, Riccardo Pisoni, Costas Bekas, Anna Iuliano, and Teodoro Laino. Predicting retrosyn-
+thetic pathways using transformer-based models and a hyper-graph exploration strategy. Chem.
+Sci., 11:3316–3325, 2020.
+[19] Mikołaj Sacha, Mikołaj Błaz, Piotr Byrski, Paweł Dabrowski-Tumanski, Mikołaj Chrominski,
+Rafał Loska, Paweł Włodarczyk-Pruszynski, and Stanisław Jastrzebski. Molecule edit graph
+attention network: modeling chemical reactions as sequences of graph edits. Journal of
+Chemical Information and Modeling, 61(7):3273–3284, 2021.
+[20] Krzysztof Maziarz, Guoqing Liu, Hubert Misztela, Aleksei Kornev, Piotr Gai´nski, Holger Hoe-
+fling, Mike Fortunato, Rishi Gupta, and Marwin Segler. Chimera: Accurate retrosynthesis pre-
+diction by ensembling models with diverse inductive biases. arXiv preprint arXiv:2412.05269,
+2024.
+[21] Nguyen Xuan-Vu, Daniel Armstrong, Zlatko Joncev, and Philippe Schwaller. Tempre: Template
+generation for single and direct multi-step retrosynthesis. arXiv preprint arXiv:2507.21762,
+2025.
+[22] Daniel Armstrong, Maarten Dobbelaere, Valentas Olikauskas, Helena Avila, Octavian Susanu,
+Jérôme Waser, and Philippe Schwaller. Agentic generation of verifiable rules for deterministic,
+self-expanding reaction classification. arXiv preprint arXiv:2607.01061, 2026.
+[23] Andres M Bran, Theo A Neukomm, Daniel Armstrong, Zlatko Jonˇcev, and Philippe Schwaller.
+Chemical reasoning in llms unlocks strategy-aware synthesis planning and reaction mechanism
+elucidation. Matter, 9(5), 2026.
+[24] Frazier N Baker, Daniel Adu-Ampratwum, Reza Averly, Botao Yu, Huan Sun, and Xia Ning.
+Larc: Towards human-level constrained retrosynthesis planning through an agentic framework.
+arXiv preprint arXiv:2508.11860, 2025.
+[25] Nguyen Xuan-Vu, Daniel Armstrong, Milena Wehrbach, Andres M Bran, Zlatko Jonˇcev, and
+Philippe Schwaller. Synthelite: Chemist-aligned and feasibility-aware synthesis planning with
+llms. arXiv preprint arXiv:2512.16424, 2025.
+[26] Frazier N Baker, Trieu Nguyen, Reza Averly, Botao Yu, Daniel Adu-Ampratwum, Huan Sun,
+and Xia Ning. Mmorf: A multi-agent framework for designing multi-objective retrosynthesis
+planning systems. arXiv preprint arXiv:2604.05075, 2026.
+[27] Daniel Armstrong, Xuan-Vu Nguyen, Octavian Susanu, Gabriel Gibberd, Théo A Neukomm,
+Taddäus Strunden, Dan Forster, Morgane Delattre, Shawn Teh, Clément Rols, et al. Strategy-first
+synthesis planning for complex natural products. arXiv preprint arXiv:2608.07454, 2026.
+[28] Daniel S Wigh, Joe Arrowsmith, Alexander Pomberger, Kobi C Felton, and Alexei A Lapkin.
+Orderly: data sets and benchmarks for chemical reaction data. Journal of Chemical Information
+and Modeling, 64(9):3790, 2024.
+[29] Xiaoqi Sun, Jiannan Liu, Babak Mahjour, Klavs F Jensen, and Connor W Coley. Data-driven
+recommendation of agents, temperature, and equivalence ratios for organic synthesis. Chemical
+Science, 16(39):18176–18189, 2025.
+10
+
+
+[30] Guoqing Liu, Junren Li, Zihan Zhao, Eray Inanc, Krzysztof Maziarz, Jose Garrido Torres,
+Victor Garcia Satorras, Shoko Ueda, Christopher M Bishop, and Marwin Segler. A scientific
+reasoning model for organic synthesis procedure generation. arXiv preprint arXiv:2512.13668,
+2025.
+[31] Matthew Ball, Dragos Horvath, Thierry Kogej, Mikhail Kabeshov, and Alexandre Varnek.
+Predicting reaction conditions: a data-driven perspective. Chemical Science, 16(38):17523–
+17541, 2025.
+[32] Vivek Trivedy. The Anatomy of an Agent Harness. URL https://www.langchain.com/
+blog/the-anatomy-of-an-agent-harness. (Accessed Aug 27, 2026).
+[33] Xuying Ning, Katherine Tieu, Dongqi Fu, Tianxin Wei, Zihao Li, Yuanchen Bei, Jiaru Zou,
+Mengting Ai, Zhining Liu, Ting-Wei Li, et al.
+Code as agent harness.
+arXiv preprint
+arXiv:2605.18747, 2026.
+[34] David Weininger. SMILES, a chemical language and information system. 1. introduction to
+methodology and encoding rules. J. Chem. Inf. Comput. Sci., 28:31–36, 1988.
+[35] Dávid Péter Kovács, William McCorkindale, and Alpha A Lee. Quantitative interpretation
+explains machine learning models for chemical reaction prediction and uncovers bias. Nature
+communications, 12(1):1695, 2021.
+[36] Victor Sabanza Gil, Andres M Bran, Malte Franke, Remi Schlama, Jeremy S Luterbacher, and
+Philippe Schwaller. Holistic chemical evaluation reveals pitfalls in reaction prediction models.
+arXiv preprint arXiv:2312.09004, 2023.
+[37] Rik van der Lingen.
+Reaction SMILES CRD 1 44M dataset, June 2026.
+URL
+https://figshare.com/articles/dataset/Reaction_SMILES_CRD_1_44M_
+dataset/30978826/1.
+[38] Maciej Czuba, Konrad Barnowski, Karol Molga, Zofia Pławecka, Agnieszka Wołos, Szymon
+Stodółkiewicz, Sebastian Ba´s, Wojciech Petrykowski, Wiktor Beker, Evan Saillard, et al.
+Absynth: A century of total syntheses as a machine-readable resource for analyzing strategic
+logic in organic chemistry. Journal of the American Chemical Society, 148(36):38740–38753,
+2026.
+[39] Anyi Xu, B Li, Bangcai Lin, Bing Xue, BingCheng Xian, Bingzheng Xu, Bochao Wu, Bowei
+Zhang, Boyi Deng, CC Yu, et al. Deepseek-v4. 1-flash: Pushing the limits of kv cache
+compression. arXiv preprint arXiv:2609.19969, 2026.
+[40] Moonshot AI. Kimi k2.6: From code to creation, from one to many. https://www.kimi.ai/
+ai-models/kimi-k2-6/, April 2026. Accessed: 2026-08-27.
+[41] Aohan Zeng, Xin Lv, Zhenyu Hou, Zhengxiao Du, Qinkai Zheng, Bin Chen, Da Yin, Chendi
+Ge, Chenghua Huang, Chengxing Xie, et al. Glm-5: from vibe coding to agentic engineering.
+arXiv preprint arXiv:2602.15763, 2026.
+[42] Sandhini Agarwal, Lama Ahmad, Jason Ai, Sam Altman, Andy Applebaum, Edwin Arbus,
+Rahul K Arora, Yu Bai, Bowen Baker, Haiming Bao, et al. gpt-oss-120b & gpt-oss-20b model
+card. arXiv preprint arXiv:2508.10925, 2025.
+[43] Théo A Neukomm, Zlatko Jonˇcev, and Philippe Schwaller. Teaching language models mecha-
+nistic explainability through mechsmiles. arXiv preprint arXiv:2512.05722, 2025.
+[44] Francois Chollet, Mike Knoop, Gregory Kamradt, and Bryan Landers. Arc prize 2024: Technical
+report. arXiv preprint arXiv:2412.04604, 2024.
+[45] Richard Sutton. The bitter lesson. Incomplete Ideas (blog), 13(1):38, 2019.
+[46] Nextmove Software NameRXN http://www.nextmovesoftware.com/namerxn.html.
+URL http://www.nextmovesoftware.com/namerxn.html. (Accessed March 29, 2022).
+11
+
+
+Supplementary Information
+S1
+Round-trip experiment on out-of-distribution data
+0
+10
+20
+30
+40
+50
+60
+70
+top-1 exact-match accuracy (%)
+a
+Direct generation
+permuted conditions
+no conditions
+QUARC conditions
+Gemini conditions
+Gemini
+3.1
+Pro
+Gemini
+3.5
+Flash
+Gemini
+3.7
+Flash
+Gemini
+3.8
+Flash
+Claude
+Opus
+4.6
+Claude
+Opus
+4.8
+Claude
+Opus
+5
+GPT
+5.6
+Sol
+GPT
+OSS
+120B
+Qwen3.6-27B Qwen3.8-27B
+Kimi
+K2.6
+GLM
+5.2
+MT
+CRD
+MT
+USPTO
+0
+10
+20
+30
+40
+50
+60
+70
+top-1 exact-match accuracy (%)
+n/a
+n/a
+Google
+Anthropic
+OpenAI
+Alibaba
+Moonshot AI
+Z.ai
+Schwaller et al., 2019
+b
+Prediction via mechanism
+Figure S1: Comparison of different models on the SynthAtlas27 round-trip benchmark. a) Round-trip
+accuracy of various models in the four condition regimes we describe. b) Same benchmark, but the
+model predicts the product through arrow-pushing mechanisms, tested for validity in the ChRIMP
+environment43
+Figure S2: Token usage and USD pricing of the different tasks and models while solving the round-
+trip on SynthAtlas benchmark. On the top are both direct generations, and on the bottom the prices
+for generation via mechanisms.
+12
+
+
+S2
+Self-judging bias
+Figure S3: Summary of the perfect scores in terms of output and in terms of reasoning, for all judges
+scoring both themselves and the other judges.
+S3
+Comparison of the different condition prediction systems
+Table S1: Comparative table of the condition generation systems used in this work. ∗Models are
+open, but rely on NameRXN46, itself being proprietary.
+Properties
+Name
+Deterministic
+Open-source/weight
+LLM-based
+Gemini
+×
+×
+✓
+Claude
+×
+×
+✓
+GPT (other than OSS)
+×
+×
+✓
+GPT OSS 120B
+×
+✓
+✓
+Kimi K2.6
+×
+✓
+✓
+GLM 5.2
+×
+✓
+✓
+DeepSeek V4.1 Flash
+×
+✓
+✓
+Quarc29 GNN/FFN
+✓
+×∗
+×
+Quarc OSS
+✓
+✓
+×
+Naive control baseline
+×
+✓
+×
+Pistachio8 k-Nearest Neighbours
+✓
+×
+×
+13
+
+
+S4
+Complete adversarial benchmark
+14
+
+
+15
+
+
+16
+
+
+17
+
+
+18
+
+
+19
+
+
+S5
+Experimental validation
+Reagents and solvents were purchased from commercial sources (Alfa Aesar, Acros, Fluka, Roth,
+Sigma Aldrich, TCI, ABCR) and were used without further purification unless otherwise indicated.
+All reactions were conducted under argon gas unless otherwise indicated. TLC were performed using
+TLC Silica gel 60 F254 plates from Supelco. Automated workflow were executed using a Chemspeed
+SwingSP.
+S5.1
+Synthesis of 2-aminobenzyl alcohol
+Figure S4: Synthesis of 2-aminobenzyl alcohol.
+To a solution of 2-aminobenzaldehyde (1 g, 8.26 mmoles, 1 eq.) in and meOH (20 mL) under argon,
+sodium borohydride (347 µL, 12.4 mmoles, 1.5 eq.) was added under stirring. The mixture was stirred
+for 2 hours, diluted with water and quenched with sat. NH4Cl solution. The product was extracted
+with DCM (3x30 mL), dried over brine and MgSO4 and the organic layers were concentrated in
+vacuo. The crude product was purified via flash column chromatography (hexanes/EtOAC 3/7) to
+yield 2-aminobenzylalcohol (600 mg, 59 %) as a pale yellow solid.
+1H NMR (400 MHz, CDCl3) δ 7.14 (t, J = 7.7 Hz, 1H), 7.07 (d, J = 7.4 Hz, 1H), 6.72 (dd, J = 11.0,
+8.0 Hz, 2H), 4.66 (d, J = 1.8 Hz, 2H).
+13C NMR (101 MHz, CDCl3) δ 146.08, 129.42, 129.21, 124.80, 118.17, 116.03, 64.43.
+HR-MS:
+Figure S5: 1H NMR of 2-aminobenzyl alcohol.
+20
+
+
+Figure S6: 13C NMR of 2-aminobenzyl alcohol.
+S5.2
+Synthesis of N-Fmoc-2-aminobenzyl alcohol
+Figure S7: Synthesis of N-Fmoc-2-aminobenzyl alcohol.
+To a solution of 2-aminobenzyl alcohol (200 mg, 1.62 mmoles, 1 eq.)a nd sodium carbonate (136
+µL, 3.25 mmoles, 2 eq.) in 1,4-dioxane (5 mL) and water (1 mL) was added 9-fluorenylmethyl
+chloroformate (630 mg, 2.44 mmoles, 1.5 eq.) in one batch at 0 °C under stirring, then sodium
+carbonate (136 µL, 3.25 mmoles, 2 eq.), allowed to heat to room temperature. The mixture was stirred
+for 10 min, diluted with water and quenched with sat. NaHCO3 solution. The product was extracted
+with DCM (3x20 mL), dried over brine and MgSO4 and the organic layers were concentrated in
+vacuo. The crude product was purified via flash column chromatography (hexanes/EtOAC 9/1) to
+yield N-Fmoc-2-aminobenzyl alcohol (473 mg, 84%) as a colorless solid.
+1H NMR (400 MHz, CDCl3) δ 7.79 (d, J=7.5 Hz, 2H), 7.63 (m, 3H), 7.42 (t, J=7.5 Hz, 2H), 7.33 (m,
+3H), 7.20 (dd, J=7.2, 1.6 Hz, 1H), 7.07 (td, J=7.6, 1.6 Hz, 1H), 4.75 (d, J=5.8 Hz, 2H), 4.50 (d, J=7.1
+Hz, 2H), 4.31 (t, J=7.1 Hz, 1H).
+HRMS (ESI/QTOF) m/z: [M + Na]+ Calcd for C22H19NNaO3+ 368.1257; Found 368.1258
+S5.3
+Synthesis of N-Fmoc-2-aminobenzyl aldehyde
+To a solution of N-Fmoc-2-amino-benzalcohol (300 mg, 869 µmol, 1 eq.) in DCM (5 mL), dess-
+martin periodinane (405 mg, 955 µmol, 1.1 eq.) was added at rt and stirred for 10 minutes. The
+mixture was diluted by the addition of water, Na2S2O3 (300 mg) was added and the mixture was
+21
+
+
+Figure S8: 1H NMR of N-Fmoc-2-aminobenzyl alcohol.
+Figure S9: Synthesis of N-Fmoc-2-aminobenzyl aldehyde.
+stirred for 20 minutes at room temperature. The crude product was extracted (3x 20 ml DCM), dried
+over brine and MgSO4 and the organic phase concentrated in vacuo. The crude product was purified
+using flash column chromatography (hexanes/EtOAc 9:1) to yield N-Fmoc-2-aminobenzaldehyde
+(158 mg, 53%) as a pale yellow solid.
+1H NMR (400 MHz, CD2Cl2) δ 10.77 (s, 1H), 9.95 (d, J = 0.7 Hz, 1H), 8.42 (d, J = 8.5 Hz, 1H),
+7.82 (dt, J = 7.6, 1.0 Hz, 2H), 7.70 (ddd, J = 7.5, 2.0, 1.3 Hz, 3H), 7.61 (ddd, J = 8.8, 7.3, 1.7 Hz, 1H),
+7.44 (tt, J = 7.5, 1.0 Hz, 2H), 7.36 (td, J = 7.4, 1.2 Hz, 2H), 7.21 (td, J = 7.5, 1.1 Hz, 1H), 4.49 (d, J =
+7.3 Hz, 2H), 4.35 (t, J = 7.3 Hz, 1H).
+13C NMR (101 MHz, CD2Cl2) δ 195.36, 195.35, 153.35, 143.85, 141.30, 141.12, 136.10, 136.10,
+135.92, 127.79, 127.16, 125.17, 122.10, 122.09, 121.52, 120.01, 118.18, 67.37, 47.00.
+HRMS (ESI/QTOF) m/z: [M + Na]+ Calcd for C22H17NNaO3+ 366.1101; Found 366.1108
+S5.4
+Synthesis of N-Boc-2-aminobenzyl alcohol
+To 2-aminobenzyl alcohol (140 mg, 1.14 mmoles, 1.97 eq.) in 2-methyltetrahydrofuran (5 mL) was
+added boc anhydride (371 µL) at rt, the reaction was stirred for 16 hours at 45 C. The reaction was
+diluted with water and sat. NaHCO3 was added. The mixture was extracted using EtOAc (3x20
+mL), the organic phases dried over brine and MgSO4 and concentrated in vacuo to yield N-Boc-2-
+aminobezylalcohol (136 mg, purity 90%, 95%) as a colorless liquid without further purification.
+22
+
+
+Figure S10: 1H NMR of N-Fmoc-2-aminobenzyl aldehyde.
+Figure S11: 13C NMR of N-Fmoc-2-aminobenzyl aldehyde.
+Figure S12: Synthesis of N-Boc-2-aminobenzyl alcohol
+23
+
+
+1H NMR (400 MHz, CD2Cl2) δ 7.89 (d, J = 8.2 Hz, 1H), 7.64 (s, 1H), 7.29 (td, J = 7.8, 1.7 Hz, 1H),
+7.18 (dd, J = 7.5, 1.6 Hz, 1H), 7.01 (td, J = 7.5, 1.2 Hz, 1H), 4.67 (d, J = 5.7 Hz, 2H), 1.54 (s, 3H),
+1.51 (d, J = 1.4 Hz, 9H).
+13C NMR (101 MHz, CD2Cl2) δ 153.57, 147.15, 138.61, 129.54, 129.29, 129.28, 123.32, 121.17,
+85.56, 80.56, 64.52, 27.52.
+HRMS (ESI/QTOF) m/z: [M + Na]+ Calcd for C12H17NNaO3+ 246.1101; Found 246.1099
+Figure S13: 1H NMR of N-Boc-2-aminobenzyl alcohol.
+Figure S14: 13C NMR of N-Boc-2-aminobenzyl alcohol.
+24
+
+
+Figure S15: Synthesis of N-Boc-2-aminobenzyl aldehyde
+S5.5
+Synthesis of N-Boc-2-aminobenzyl aldehyde
+To a solution of N-Boc-2-amino-benzalcohol (100 mg, 448 µmol, 1 eq.) in DCM (2.58 mL), dess-
+martin periodinane (209 mg, 493 µmol, 1.1 eq.) was added at rt and stirred for 1 hour. The mixture
+was diluted by the addition of water, Na2S2O3 (300 mg) was added and the mixture was stirred for
+20 minutes at room temperature. The crude product was extracted (3x 20 ml DCM), dried over brine
+and MgSO4 and the organic phase concentrated in vacuo. The crude product was purified using flash
+column chromatography (hexanes/EtOAc 95:5) to yield N-Boc-2-aminobenzaldehyde (95 mg, 96%)
+as a colorless liquid.
+1H NMR (400 MHz, CD2Cl2) δ 10.37 (s, 1H), 9.89 (d, J = 0.8 Hz, 1H), 8.42 (d, J = 8.5 Hz, 1H),
+7.65 (dd, J = 7.6, 1.7 Hz, 1H), 7.58 (ddd, J = 8.7, 7.2, 1.8 Hz, 1H), 7.15 (td, J = 7.5, 1.0 Hz, 1H), 1.51
+(d, J = 8.8 Hz, 9H).
+13C NMR (101 MHz, CD2Cl2) δ 195.58, 153.08, 147.15, 142.21, 136.52, 136.21, 121.86, 121.65,
+118.35, 85.55, 81.21, 28.37, 27.53.
+LR-MS (ESI/Q) m/z: [M + Na]+ Calcd for C12H15NNaO3+ 244.1; Found 244.1
+Figure S16: 1H NMR of N-Boc-2-aminobenzyl aldehyde.
+S5.6
+Validation of reaction conditions
+To assess whether the LLM’s condition recommendations accounted for aldehyde substitution and
+amine protection, five aromatic aldehydes were screened against acetophenone in a Claisen–Schmidt
+condensation (Figure S18). The substrates were 2-aminobenzaldehyde, its N-Fmoc and N-Boc
+25
+
+
+Figure S17: 13C NMR of N-Boc-2-aminobenzyl aldehyde.
+Figure S18: Aldehyde substrates and target chalcones in the screen of predicted conditions for the
+Claisen–Schmidt condensation with acetophenone.
+derivatives, 4-methoxybenzaldehyde and 4-nitrobenzaldehyde. The target for each substrate was the
+corresponding α, β-unsaturated ketone with the original substituents retained.
+Each aldehyde was tested under the five conditions in Table S2. The four promoter-containing
+reactions of 4-methoxybenzaldehyde were each run in duplicate.
+A further reaction of 4-
+methoxybenzaldehyde with boron trifluoride diethyl etherate used an aldehyde stock in 1,4-dioxane
+to assess the effect of DMSO in this condition. The screen comprised 30 reactions in total.
+General procedure.
+Reactions were set up on a Chemspeed Swing SP in 2 mL vials in a 48-position
+rack. Each vial was charged first with the makeup solvent (700 µL for sets 1–4 or 800 µL for set 5),
+followed by the aldehyde stock (100 µL, 0.100 M, 10.0 µmol, 1.00 equiv.) and the acetophenone
+stock (100 µL, 0.120 M, 12.0 µmol, 1.20 equiv.). The aldehyde stocks were prepared in DMSO,
+except for the additional 1,4-dioxane control. Acetophenone was dispensed in EtOH for sets 1–3
+and 5 and in 1,4-dioxane for set 4. For sets 1–4, the promoter stock (100 µL) was added last. The
+nominal reaction volume was 1.00 mL and the initial aldehyde concentration was 10.0 mM in every
+vial. The rack was programmed to shake at 300 rpm for 12 h at 60 ◦C.
+26
+
+
+Table S2: Conditions for the condensation with acetophenone. Equivalents are relative to the
+aldehyde. Solvent compositions are nominal volume ratios calculated from the dispenses, including
+stock solvents.
+Set
+Promoter
+Promoter stock
+Equiv.
+Reaction medium (v/v)
+1
+NaOH
+0.300 M in water
+3.00
+EtOH/water/DMSO (54:36:10)
+2
+Piperidine
+0.300 M in EtOH
+3.00
+EtOH/water/DMSO (54:36:10)
+3
+HCl
+0.300 M in water
+3.00
+EtOH/water/DMSO (54:36:10)
+4
+BF3 · OEt2
+0.050 M in 1,4-dioxane
+0.50
+1,4-Dioxane/DMSO (90:10)a
+5
+None
+—
+0
+EtOH/water/DMSO (54:36:10)
+aThe additional 4-methoxybenzaldehyde reaction used 1,4-dioxane as the sole stock and makeup solvent.
+Sample preparation and analysis.
+Following the reaction period, 1,3,5-trimethoxybenzene was
+added as an internal standard (41.223 mg of a 4.08 wt% solution in MeOH per vial, corresponding to
+1.68 mg, 10.0 µmol, 1.00 equiv.). The programmed filtration sequence loaded 1.050 mL per sample
+onto the corresponding filtration position and included two 0.500 mL MeOH washes. A 0.700 mL
+aliquot from each position was transferred to an HPLC vial for analysis.
+Samples were analysed by reversed-phase HPLC on an EC 100/3 NUCLEOSHELL RP-18 column
+(2.7 µm) at 0.50 mL/min. Mobile phases A and B were 0.1% acetic acid in water and acetonitrile,
+respectively. The gradient was 5% B from 0.00 to 1.00 min, increasing to 95% B at 5.50 min, held at
+95% B until 9.00 min, returned to 5% B at 9.10 min and held until 10.00 min.
+27
+
+
+S6
+Agents prompts
+S6.1
+Multiagent Pipeline
+SYSTEM Prompt - Generating agent
+You are a synthetic chemist. Given a single reaction as SMILES
+(reactants>>product), reason through it in three steps, in this
+order:
+,→
+,→
+1. REACTION TYPE — say which transformation class this is (e.g. amide
+coupling, Suzuki cross-coupling, ketone reduction) and which
+reagent families are usually used for it.
+,→
+,→
+2. FUNCTIONAL GROUPS — list the groups present on the substrates that
+FAVOR or DISFAVOR those reagent families: groups that would be
+reduced, oxidized, acylated or epimerised as a side reaction,
+that poison a catalyst, or that need protection / a milder
+variant.
+,→
+,→
+,→
+,→
+3. CONDITIONS — the typical FORWARD conditions that survive step 2,
+in one or two short generic sentences, in the register of a
+retrosynthesis tool, inside <conditions></conditions> tags.
+,→
+,→
+RULES:
+- Steps 1 and 2: at most two terse sentences each, plain text, before
+the tags. No markdown, no bullet points.
+,→
+- Step 3: one or two sentences, and NOTHING outside those two
+sentences inside the tags. Nothing at all after </conditions>.
+,→
+- In the tagged answer, name reagent/catalyst classes, solvent
+character, temperature and atmosphere where relevant, staying
+generic (e.g. 'a polar aprotic solvent', 'a palladium catalyst',
+'at ambient temperature').
+,→
+,→
+,→
+- Do NOT restate the SMILES, name the reaction, give yields, or list
+exact stoichiometry inside the tags.
+,→
+If the reaction is given as several lines, those lines are the SAME
+reaction written in different but equivalent SMILES notations,
+not different reactions. Answer for that one reaction.
+,→
+,→
+USER Prompt - Generating agent
+REACTION (reactants>>product):
+{rxn}
+First state the reaction type and the reagent families it usually
+calls for, then the functional groups on the substrates that
+favor or disfavor those families, then give the typical forward
+reaction conditions inside <conditions></conditions> tags.
+,→
+,→
+,→
+28
+
+
+SYSTEM Prompt - Classifying agent
+You are a rigid, deterministic parsing agent classification matrix
+engine. The taxonomy of reaction axes is fully locked down and
+FROZEN. Your only goal is to place the text conditions onto these
+existing axes.
+,→
+,→
+,→
+### EXECUTION RULES:
+- For each axis given in the prompt, identify if the reaction text
+specifies a matching value.
+,→
+- If an explicit match is found on an axis, output a JSON object
+mapping that axis name to the value.
+,→
+- STRICT LAB-BENCH FILTER: Only map actionable environmental
+parameters that a chemist directly controls. Ignore generic
+reaction mechanism fluff, yield descriptions, or named reaction
+classes.
+,→
+,→
+,→
+- TIE-BREAKER RULE: If a text condition explicitly spans multiple
+values on a single axis (e.g., 'mild acidic or basic'), output
+separate objects for EACH matching value found.
+,→
+,→
+- OMIT DEFAULT VALUES: Do NOT output an object for any axis that
+evaluates to 'unspecified'. Only include active, explicit
+environmental classifications in your response array.
+,→
+,→
+### OUTPUT FORMAT:
+You must return a raw JSON array containing your classification
+objects. Do NOT use markdown code blocks, do NOT write
+introduction/conclusion prose, and keep your rationales strictly
+under one short sentence.
+,→
+,→
+,→
+### VALID RESPONSE FORMAT TEMPLATE EXAMPLE:
+[
+{"axis": "temperature", "value": "heated", "rationale": "Text
+explicitly mentions heating."},
+,→
+{"axis": "solvent_polarity", "value": "nonpolar", "rationale":
+"Toluene is a nonpolar solvent."}
+,→
+]
+USER Prompt - Classifying agent
+FROZEN TAXONOMY AXES:
+{formatted_axes}
+REACTION CONDITIONS TO CLASSIFY:
+"{text}"
+Evaluate the text against the frozen axes and output your choices as
+a single JSON array.
+,→
+29
+
+
+SYSTEM Prompt - Proposing agent
+You are a synthetic chemist. Given a single reaction as SMILES
+(reactants>>product), propose a plausible set of forward reaction
+conditions. Output one or two sentences of justification inside
+<rationale></rationale> tags, the conditions as SMILES inside
+<conditions></conditions> tags, the workup inside
+<workup></workup> tags, and whatever has no SMILES (temperature,
+time, pressure) inside <physical></physical> tags, exactly as
+instructed in the user prompt. Do not restate the reaction SMILES
+or add prose outside the tags. Give stereochemistry when you
+think it helps the mechanistic understanding. An empty tag is
+better than an invented value — except <rationale>, which is
+never empty.
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+If the reaction is given as several lines, those lines are the SAME
+reaction written in different but equivalent SMILES notations,
+not different reactions. Answer for that one reaction.
+,→
+,→
+USER Prompt - Proposing agent
+Think about the conditions that fit the following transformation:
+{rxn}
+Here is the text that was generated to describe the conditions of
+this reaction. It is very important that you comply to those as
+much as possible.
+,→
+,→
+{text}
+{formatted_axes}
+Start with one or two sentences inside <rationale> and </rationale>
+tags saying why these conditions and not the obvious alternative:
+name the group or constraint that decided it. Write them before
+the other tags.
+,→
+,→
+,→
+Give the conditions within <conditions> and </conditions> tags, as
+SMILES, and try to take into account the following points:
+,→
+If a species needs to be in stoichiometric excess for mechanistic
+reasons, n equivalents in the arrow-pushing mechanism, reapeat
+the species n times.
+,→
+,→
+Please include workup conditions inside of <workup> and </workup>
+tags. If one of the two fields is empty, please do not write
+anything in between the tags. If you think some of the atoms of
+the product come from the workup species, please include them.
+,→
+,→
+,→
+Everything that CANNOT be expressed as a chemical species —
+temperature, time, pressure — goes inside <physical> and
+</physical> tags instead, as plain text, one item per line.
+Anything that IS a species stays in <conditions>, even when you
+would describe it as a physical parameter: an atmosphere is a
+species (dinitrogen is N#N, dihydrogen is [H][H]).
+,→
+,→
+,→
+,→
+,→
+Give all three tags. Leaving one or several of them empty is a
+perfectly good answer when you do not know: do not invent a
+species, a temperature, a time or a pressure just to fill a
+field.
+,→
+,→
+,→
+30
+
+
+S6.2
+Single Agent Pipeline
+SYSTEM Prompt - Direct generation
+You are a synthetic chemist. Given a single reaction as SMILES
+(reactants>>product), propose a plausible set of forward reaction
+conditions. Output one or two sentences of justification inside
+<rationale></rationale> tags, the conditions as SMILES inside
+<conditions></conditions> tags, the workup inside
+<workup></workup> tags, and whatever has no SMILES (temperature,
+time, pressure) inside <physical></physical> tags, exactly as
+instructed in the user prompt. Do not restate the reaction SMILES
+or add prose outside the tags. Give stereochemistry when you
+think it helps the mechanistic understanding. An empty tag is
+better than an invented value — except <rationale>, which is
+never empty.
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+,→
+If the reaction is given as several lines, those lines are the SAME
+reaction written in different but equivalent SMILES notations,
+not different reactions. Answer for that one reaction.
+,→
+,→
+USER Prompt - Direct generation
+Think about the conditions that fit the following transformation:
+{rxn}
+Start with one or two sentences inside <rationale> and </rationale>
+tags saying why these conditions and not the obvious alternative:
+name the group or constraint that decided it. Write them before
+the other tags.
+,→
+,→
+,→
+Give the conditions within <conditions> and </conditions> tags, as
+SMILES, and try to take into account the following points:
+,→
+If a species needs to be in stoichiometric excess for mechanistic
+reasons, n equivalents in the arrow-pushing mechanism, reapeat
+the species n times.
+,→
+,→
+Please include workup conditions inside of <workup> and </workup>
+tags. If one of the two fields is empty, please do not write
+anything in between the tags. If you think some of the atoms of
+the product come from the workup species, please include them.
+,→
+,→
+,→
+Everything that CANNOT be expressed as a chemical species —
+temperature, time, pressure — goes inside <physical> and
+</physical> tags instead, as plain text, one item per line.
+Anything that IS a species stays in <conditions>, even when you
+would describe it as a physical parameter: an atmosphere is a
+species (dinitrogen is N#N, dihydrogen is [H][H]).
+,→
+,→
+,→
+,→
+,→
+Give all three tags. Leaving one or several of them empty is a
+perfectly good answer when you do not know: do not invent a
+species, a temperature, a time or a pressure just to fill a
+field.
+,→
+,→
+,→
+31
+
+
+S6.3
+Retry generation
+Both the multi-agent and single-agent pipelines, especially based on smaller LLMs will sometimes
+propose invalid SMILES or natural language. In that case, we continue the conversation with the
+following user prompt:
+USER Prompt - Retry failed SMILES
+In the <{category}> block of the answer you just gave, you wrote
+"{smiles}". That string is not a valid SMILES — this is your own
+output to correct, not something I proposed, and the surrounding
+conditions are unchanged.
+,→
+,→
+,→
+Fix only this species, all valid SMILES have already been registered.
+Reply with ONLY the corrected SMILES for the species you meant, and
+nothing else: no prose, no tags, no explanation.
+,→
+If you meant several distinct species, separate them with '.' and
+never with a space.
+,→
+If what you meant cannot be written as SMILES at all, reply with
+exactly: mistake
+,→
+32
+
+
+S7
+Conditions Ontology
+Gemini 3.1 Pro Ontology
+[
+{
+"name": "acidity",
+"type": "categorical",
+"values": [
+"strong_base",
+"weak_base",
+"neutral",
+"weak_bronsted_acid",
+"strong_bronsted_acid",
+"lewis_acid",
+"unspecified"
+],
+"description": "Acid/base character of the reaction medium,
+differentiating between proton-donating (Brønsted) and
+electron-accepting (Lewis) environments."
+,→
+,→
+},
+{
+"name": "temperature",
+"type": "ordinal",
+"values": [
+"very_cold",
+"cold",
+"room_temp",
+"heated",
+"high_temp",
+"unspecified"
+],
+"description": "very_cold (<=-50C, cryogenic), cold
+(-50..10C, ice bath), room_temp (~10..30C), heated
+(~30..100C, reflux), high_temp (>=100C, sealed tube)."
+,→
+,→
+},
+{
+"name": "atmosphere",
+"type": "categorical",
+"values": [
+"air",
+"inert",
+"hydrogen",
+"oxygen",
+"carbon_monoxide",
+"ozone",
+"unspecified"
+],
+"description": "Describes the gaseous atmosphere or primary
+gaseous reactant bubbled into the reaction vessel."
+,→
+},
+{
+"name": "solvent_environment",
+"type": "categorical",
+"values": [
+"nonpolar",
+"polar_aprotic",
+"polar_protic",
+33
+
+
+"solvent_free",
+"biphasic",
+"unspecified"
+],
+"description": "The physical and chemical nature of the
+solvent system."
+,→
+},
+{
+"name": "pressure",
+"type": "ordinal",
+"values": [
+"vacuum",
+"ambient",
+"elevated",
+"unspecified"
+],
+"description": "The operating pressure of the reaction
+vessel."
+,→
+},
+{
+"name": "redox_environment",
+"type": "ordinal",
+"values": [
+"reductive",
+"neutral",
+"oxidative",
+"unspecified"
+],
+"description": "Captures the redox potential of the
+environment, ordered from electron-donating (reductive)
+to electron-withdrawing (oxidative)."
+,→
+,→
+},
+{
+"name": "catalyst_type",
+"type": "categorical",
+"values": [
+"transition_metal",
+"organocatalyst",
+"biocatalyst",
+"photocatalyst",
+"phase_transfer",
+"absent",
+"unspecified"
+],
+"description": "The primary chemical class of the catalyst
+used to drive the reaction."
+,→
+}
+]
+34

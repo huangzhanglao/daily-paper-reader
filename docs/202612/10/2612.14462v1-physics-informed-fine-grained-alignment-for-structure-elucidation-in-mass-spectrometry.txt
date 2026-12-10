@@ -1,0 +1,1739 @@
+Physics-Informed Fine-Grained Alignment for Structure
+Elucidation in Mass Spectrometry
+Wentao Wei
+weiwt8@mail2.sysu.edu.cn
+Sun Yat-sen University
+Guangzhou, China
+Xichen Sun
+sunxch7@mail2.sysu.edu.cn
+Sun Yat-sen University
+Guangzhou, China
+Xinye Yang
+yangxy393@mail2.sysu.edu.cn
+Sun Yat-sen University
+Guangzhou, China
+Yu Wang
+wangy20@pcl.ac.cn
+Peng Cheng Laboratory
+Shenzhen, China
+Jiahua Rao∗
+raojh7@mail.sysu.edu.cn
+Sun Yat-sen University
+Guangzhou, China
+Yuedong Yang∗
+yangyd25@mail.sysu.edu.cn
+Sun Yat-sen University
+Guangzhou, China
+Abstract
+High-throughput structure elucidation via tandem mass spectrom-
+etry (MS/MS) is a prerequisite for deciphering complex biological
+systems. Despite the promise of contrastive learning, existing meth-
+ods operate predominantly at a coarse-grained global level. This
+limitation engenders a fundamental granularity mismatch, where
+the absence of physical fragmentation guidance obscures the causal
+dependencies between spectral peaks and molecular substructures.
+To bridge this gap, we propose Physics-Informed Fine-Grained
+Alignment (PiFA), a unified framework that synergizes topological
+semantics with fragmentation logic. Specifically, PiFA explicitly
+disentangles associations between spectral peaks and local cleav-
+age substructures by reconstructing Peak-Fragment Associations.
+To anchor this reconstruction in chemical reality, we leverage a
+physics-based simulator to derive explicit peak–fragment relation-
+ships and integrate them as a Physically-Grounded Inductive Bias,
+which softly guides attention alignment toward chemically valid dis-
+sociation and mitigates spurious correlations. Crucially, this prior is
+used only during training; and since we treat it as weak, corrigible
+supervision rather than ground truth, PiFA degrades gracefully
+rather than catastrophically when the prior is noisy, incomplete, or
+absent. Empirical results on the MassSpecGym benchmark demon-
+strate state-of-the-art performance, and controlled ablations con-
+firm that the gains stem from fine-grained alignment itself rather
+than added supervision or model capacity. Its extension to peptide
+identification demonstrates its applicability across distinct molecu-
+lar representations and fragmentation patterns within MS/MS.
+CCS Concepts
+• Applied computing →Bioinformatics; Metabolomics / metabo-
+nomics.
+Keywords
+Mass Spectrometry, Molecular Structure Elucidation, Fine-Grained
+Alignment, Physics-Informed Contrastive Learning
+∗Corresponding authors.
+This work is licensed under a Creative Commons Attribution 4.0 International License.
+KDD 2027, San Jose, CA, USA.
+© 2027 Copyright held by the owner/author(s).
+ACM ISBN 979-8-4007-3134-1/2027/08
+https://doi.org/10.1145/3862868.3871236
+ACM Reference Format:
+Wentao Wei, Xichen Sun, Xinye Yang, Yu Wang, Jiahua Rao, and Yuedong
+Yang. 2027. Physics-Informed Fine-Grained Alignment for Structure Elu-
+cidation in Mass Spectrometry. In Proceedings of the 33rd ACM SIGKDD
+Conference on Knowledge Discovery and Data Mining V.1 (KDD 2027), Au-
+gust 1–5, 2027, San Jose, CA, USA. ACM, New York, NY, USA, 12 pages.
+https://doi.org/10.1145/3862868.3871236
+1
+Introduction
+Spanning critical domains across clinical metabolomics, environ-
+mental surveillance, and natural product discovery, small-molecule
+identification via tandem mass spectrometry (MS/MS) constitutes a
+cornerstone of modern chemical analysis [32, 37]. Fundamentally,
+this process transforms molecular topology into spectral signals
+through a stochastic degradation mechanism [7]. Upon collision-
+induced dissociation (CID) or higher-energy collisional dissociation
+(HCD), a precursor ion absorbs kinetic energy, triggering a cascade
+of bond cleavages and structural rearrangements determined by its
+internal chemical stability [30]. The resulting ensemble of charged
+fragments is recorded as a mass spectrum, a high-dimensional his-
+togram of mass-to-charge (𝑚/𝑧) ratios versus intensities. Interpret-
+ing these spectral fingerprints constitutes a formidable inverse prob-
+lem, which is complicated by the stochastic nature of dissociation
+pathways and the immense size of chemical search space [8, 18].
+Inherently, this inverse reconstruction is ill-posed due to the non-
+deterministic, many-to-many mapping between spectral peaks and
+molecular substructures. To navigate this ambiguity, traditional
+approaches [24, 29, 38] such as MetFrag [38] and MAGMa [29],
+relied on combinatorial fragmentation simulations. While offering
+valuable physical interpretability, these methods depend heavily
+on explicit, predefined rules. This dependence inherently restricts
+their capacity to model complex, stochastic rearrangements and
+limits their scalability when applied to the exponentially growing
+volume of modern spectral datasets.
+The advent of deep learning introduced alternative strategies to
+surmount these scalability barriers. Forward predictors [11, 23, 40,
+41] are proposed to learn molecule fragmentation and predict the
+resultant mass spectrum, but remain strictly bound to closed-world
+libraries, while generative models [2] enable open-world discovery
+but frequently hallucinate chemically invalid structures. Conse-
+quently, contrastive retrieval [5, 17] has emerged as a promising
+direction, aligning molecules and spectra within a shared metric
+arXiv:2612.14462v1  [cs.AI]  9 Dec 2026
+
+
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Wentao Wei et al.
+Inten.
+…
+…
+…
+…
+…
+…
+…
+m/z
+[m1/z1,inten1]
+[m2/z2,inten2]
+[m3/z3,inten3]
+[mn/zn,intenn]
+C
+O
+N
+C
+C
+(C) 
+(A) 
+N
+OH
+O
+O
+O
+N
+OH
+O
+O
+O
+N
+OH
+O
+O
+O
+N
+OH
+O
+O
+O
+N
+OH
+O
+O
+O
+N
+OH
+O
+O
+O
+N
+OH
+O
+O
+O
+f(1)
+f(3)
+f(4)
+f(2)
+f(5)
+f(6)
+f(0)
+…
+y(1)
+y(6)
+y(3)
+y(5)
+y(4)
+y(2)
+(B) 
+m/z
+Intensity
+O
+O-
+O
+N
+OH
+Fine-grained loss
+Alignment weights
+Figure 1: Illustration of the hierarchical molecular fragmen-
+tation process (A), corresponding spectrum peaks (B), and
+the Fine-Grained Peak-Fragment Alignment (C).
+space. However, most existing frameworks treat this alignment as
+a coarse-grained, global matching problem. By mapping holistic
+representations, they decouple spectral peaks from their causal
+substructures, overlooking the fine-grained physical reality that
+specific peaks are direct manifestations of local bond cleavages.
+This lack of explicit grounding causes global embeddings to rely
+on macroscopic properties, failing to distinguish structural isomers
+or candidates with similar scaffolds.
+Thus, current methodologies fail to effectively synergize physical
+knowledge with cross-scale, fine-grained alignment. Existing mod-
+els cannot resolve the causal dependencies between specific spectral
+peaks and their corresponding molecular subgraphs, largely due to
+a failure to ground learned representations in the physical mechan-
+ics of dissociation. This limitation manifests as a critical inability
+to distinguish structural isomers or candidates with highly similar
+scaffolds. This limitation, in turn, reflects a broader data-mining
+problem—learning fine-grained cross-modal alignment from many-
+to-many correspondences under weak, imperfect supervision. As
+illustrated in Figure 1, addressing it requires a physically grounded
+framework that integrates fragmentation constraints with cross-
+scale, fine-grained contrastive alignment, ensuring that retrieval
+is driven by the precise alignment of individual spectral peaks to
+specific molecular graph motifs.
+To this end, we propose Physics-Informed Fine-Grained Alignment
+(PiFA), a unified framework designed to synergize coarse-grained
+topological semantics with physically grounded fragmentation pat-
+terns. Unlike existing paradigms that rely on holistic embedding
+alignment, PiFA explicitly disentangles the fine-grained associa-
+tions between individual spectral peaks and local cleavage sub-
+structures. Building on prior fine-grained cross-modal alignment,
+we extend local matching to the many-to-many fragmentation
+setting of MS/MS, resolving peak–substructure correspondences
+as latent assignments guided by fragment masks. Specifically, we
+treat spectral peaks as distinct semantic tokens to reconstruct Peak-
+Fragment Associations. To ground this alignment in physical real-
+ity, we incorporate a Physically-Grounded Inductive Bias derived
+from theoretical simulations. This auxiliary signal softly guides the
+model’s attention toward chemically valid cleavage rules rather
+than enforcing them, effectively mitigating spurious statistical cor-
+relations. By integrating this fine-grained physical grounding with
+a graph-spectrum contrastive objective, PiFA captures both macro-
+scopic topology and microscopic fragmentation logic, significantly
+enhancing identification accuracy in complex chemical spaces. No-
+tably, this prior is used only during training and is never required
+at inference; and since we treat it as weak, corrigible supervision
+rather than ground truth, PiFA benefits from reliable guidance while
+degrading gracefully when the simulator is noisy, incomplete, or
+fails on out-of-distribution structures. This paradigm is moreover
+simulator-agnostic, transferring beyond small-molecule chemistry
+to peptide identification. Empirical validation on MassSpecGym
+confirms PiFA’s state-of-the-art performance, surpassing leading
+baselines by 13.6% and 17.0% in mass- and formula-constrained
+settings, respectively. Controlled ablations confirm that these gains
+stem from the fine-grained alignment mechanism itself rather than
+from added supervision or model capacity. Ablation studies and
+qualitative visualizations further verify its efficacy in resolving
+complex structural isomers, while its extension to peptide retrieval
+shows that the paradigm carries over to a distinct fragmentation
+regime. The contributions can be summarized as follows:
+• We propose Physics-Informed Fine-Grained Alignment (PiFA), a
+unified framework that synergizes coarse-grained topology with
+physically grounded fragmentation patterns, enabling robust
+discrimination against challenging structural decoys.
+• We introduce a fine-grained alignment objective that explicitly
+aligns spectral peaks to causal molecular substructures, encour-
+aging representations to follow chemically valid dissociation
+rules.
+• PiFA consistently establishes state-of-the-art performance across
+all metrics on MassSpecGym. We further extend it to peptide
+identification, showing that the paradigm carries over to a distinct
+fragmentation regime beyond small-molecule chemistry.
+2
+Related Work
+2.1
+Molecular Elucidation on Mass Spectra
+Methodologies for molecular elucidation from tandem mass spec-
+trometry fall into two paradigms: de novo generation and database
+retrieval. Although generative models [31, 35] such as DiffMS [2]
+offer potential for open-world discovery, they are hindered by the
+scarcity of high-quality annotated spectra needed to learn chem-
+ically valid distributions. Retrieval-based methods thus remain
+the standard. Complementing structure-level retrieval, upstream
+formula-prediction methods such as FIDDLE [14] narrow the can-
+didate space through mass-consistent formula refinement and con-
+fidence estimation. To broaden coverage beyond spectral similarity
+matching against limited libraries, recent strategies employ forward
+spectral prediction to augment databases [10, 34, 36, 40] or inverse
+fingerprint prediction, such as MIST [12], yet remain limited by
+fixed fingerprint dimensionality or simulation overhead. Cross-
+modal contrastive learning instead aligns molecules and spectra
+
+
+Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+directly at the embedding level. Inspired by CLIP [26] and pioneered
+by CLERMS [13], models such as CMSSP [5] and JESTR [17] map
+both modalities into a shared metric space, enabling scalable re-
+trieval and setting new benchmarks in molecular identification. Nev-
+ertheless, these approaches predominantly adopt a coarse-grained
+global alignment strategy, treating molecules and spectra as holis-
+tic entities while neglecting the fine-grained interactions between
+specific spectral peaks and local molecular substructures.
+2.2
+Fine-Grained Alignment in CLIP Models
+The Contrastive Language-Image Pre-training (CLIP) framework [26]
+revolutionized multi-modal learning by establishing a global align-
+ment between holistic image and text embeddings, becoming a
+cornerstone for tasks ranging from zero-shot classification to cross-
+modal retrieval. Despite its success, global alignment often suffers
+from a granularity mismatch, failing to capture detailed semantic
+correspondences between specific local features [19, 25, 44]. To
+address this, fine-grained alignment has emerged as a critical ob-
+jective, aiming to model interactions at the level of local semantic
+units. Methodologically, this is achieved either by explicitly match-
+ing image regions to textual tokens via region-aware contrastive
+losses [20, 39], or by deploying deep cross-modal encoders [27]
+optimized with dense supervision tasks [43].
+Inspired by the recent fine-grained alignment framework [1], we
+reformulate molecule-spectrum matching for MS/MS fragmenta-
+tion. Unlike vision–language alignment with direct region–token
+pairs, spectral peaks arise from bond cleavages and map to molecu-
+lar substructures in a many-to-many manner. PiFA therefore recon-
+structs fragment-level features by aggregating atom embeddings
+for each peak, capturing the local semantic details often overlooked
+by holistic embeddings. Grounding this paradigm in Physically-
+Grounded Inductive Bias lets PiFA capture the physical correspon-
+dence between spectral peaks and molecular fragments. This design
+simultaneously boosts retrieval accuracy and ensures robust inter-
+pretability in molecular retrieval tasks based on mass spectra.
+3
+Methodology
+In this section, we present the Physics-Informed Fine-Grained
+Alignment (PiFA) framework, a unified architecture designed to
+bridge the gap between macroscopic molecular topology and micro-
+scopic fragmentation logic. The overall framework is illustrated in
+Figure 2. Drawing inspiration from fine-grained visual-language [1],
+we conceptually model the mass spectrum as a sequence of discrete
+signal tokens (peaks) and the molecular graph as a composition
+of interacting structural motifs (fragments). Unlike conventional
+paradigms that rely solely on holistic embedding alignment, our
+core objective is to resolve the prevalent granularity mismatch. We
+achieve this by explicitly modeling the alignment weights between
+specific local substructures and specific spectral peaks, guided by
+fragmentation evidence via an inductive bias.
+3.1
+Preliminaries
+Molecular Retrieval Task. We formulate the molecule identifica-
+tion task as a cross-modal retrieval problem. Given a query tandem
+mass spectrum 𝑆, the objective is to retrieve the ground-truth molec-
+ular structure 𝐺𝑔𝑡from a discrete candidate library C. In practice,
+this candidate pool is typically pre-filtered from a large-scale data-
+base based on precursor mass or molecular formula constraints.
+The retrieval process aims to rank the ground truth 𝐺𝑔𝑡highest by
+maximizing a learned compatibility score 𝑠(𝐺,𝑆). Specifically, the
+predicted structure ˆ𝐺is obtained by:
+ˆ𝐺= arg max
+𝐺∈C sim(m𝐺, s𝑆),
+(1)
+where m𝐺and s𝑆denote the global molecular and spectral embed-
+dings, respectively, and sim(·, ·) is the cosine similarity function.
+Molecule Encoder. We represent the molecule 𝐺as a graph
+where atoms serve as nodes. A Graph Neural Network (GNN) en-
+coder 𝑓𝑀(·) processes 𝐺to produce atom-level embeddings H =
+{h1, . . . , h𝑁𝑎𝑡𝑜𝑚𝑠} ∈R𝑁𝑎𝑡𝑜𝑚𝑠×𝑑, where h𝑗corresponds to the 𝑗-th
+atom. The global molecular representation m is obtained via a
+readout function followed by a projection head 𝑔𝑀(·), such that
+m = 𝑔𝑀(Pool(H)).
+Spectrum Encoder. The mass spectrum 𝑆is treated as a set of
+peaks, defined as the sequence 𝑆= {𝑝1, . . . , 𝑝𝑁𝑝𝑒𝑎𝑘𝑠}, where each
+peak 𝑝𝑖= (𝑚/𝑧𝑖, 𝐼𝑖) consists of a mass-to-charge ratio and its corre-
+sponding intensity. A Transformer-based encoder 𝑓𝑆(·) processes
+this sequence to capture contextual peak interactions, yielding
+peak-level embeddings Z = {z1, . . . , z𝑁𝑝𝑒𝑎𝑘𝑠} ∈R𝑁𝑝𝑒𝑎𝑘𝑠×𝑑, where
+z𝑖corresponds to the 𝑖-th peak. The global spectral representation
+s is derived from the projected output of a prepended [CLS] token,
+such that s = 𝑔𝑆(𝑓𝑆(𝑆)[CLS]).
+3.2
+Physical Fragment Construction
+A core innovation of PiFA is the explicit incorporation of domain
+knowledge to guide the cross-modal learning process. Before align-
+ment, we construct Physically-Grounded Inductive Bias, serving as
+pseudo-labels for supervising fine-grained interactions.
+Given a training molecule 𝐺, we use MAGMa [29] to generate a
+hierarchical fragmentation tree via recursive bond cleavages and re-
+tain substructures matching observed spectral peaks within a mass
+tolerance (configuration in Appendix C.1), yielding a fragment set
+F = {𝑓1, . . . , 𝑓𝐾}. Each fragment 𝑓𝑘is defined as a binary Frag-
+ment Mask M𝑘∈{0, 1}𝑁𝑎𝑡𝑜𝑚𝑠over the parent molecule’s atoms,
+where 𝑀𝑘𝑗= 1 indicates that atom 𝑗belongs to 𝑓𝑘. The resulting
+mask collection M ∈{0, 1}𝐾×𝑁𝑎𝑡𝑜𝑚𝑠serves as our fine-grained su-
+pervision signal. In this construction, MAGMa’s tree is used to
+enumerate nested atomic masks; each mask independently super-
+vises peak–substructure alignment through the max-coverage loss
+(Section 3.3).
+Unlike vague global labels, M provides a fine-grained supervision
+signal, explicitly indicating which atomic clusters form chemically
+valid dissociation products. Defined directly over each molecule’s
+atoms rather than a fixed fragment vocabulary, M naturally ac-
+commodates arbitrary molecular substructures. Moreover, since
+physical guidance enters the model solely through these training-
+time binary masks, the construction is decoupled from any specific
+heuristic and can readily integrate alternative fragmentation meth-
+ods such as MetFrag [38] or ICEBERG [11].
+3.3
+Physics-Informed Fine-Grained Alignment
+Building upon the structured priors, PiFA establishes a fine-grained
+alignment paradigm that explicitly maps individual spectral peaks
+
+
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Wentao Wei et al.
+m/z
+Intensity
+Spectrum
+Encoder
+Molecule
+Encoder
+global molecule 
+embedding
+similarity weights !
+w!"
+Global
+Alignment
+Fine-Grained Peak-Fragment Alignment
+…
+fragment tree simulation
+Fragments 
+Supervision
+Fine-Grained
+Alignment
+alignment weights a!"
+simulated fragments
+global spectrum 
+embedding
+Rows: fragments, Columns: atoms
+Peak-Aligned
+Fragment Context
+Atom-level embeddings
+Peak-level embeddings
+Figure 2: Overall architecture of PiFA.
+to causal molecular substructures. This paradigm shifts the model’s
+focus from global statistical coincidences to resolving the many-
+to-many ambiguity inherent in spectral data. To implement recon-
+struction at the most granular level, we adopt a sparse attention to
+anchor peaks to their constituent atoms.
+Sparse Peak-Atom Interaction. To resolve local correspon-
+dences, we identify the constituent atoms that manifest as individ-
+ual spectral peaks 𝑖. We compute a similarity matrix ˆ𝑤𝑖𝑗via the
+dot product between the peak embedding z𝑖and atom embedding
+h𝑗. To reflect the physical reality that fragments are composed of
+discrete, localized subsets of atoms, we enforce sparsity using a
+hard thresholding mechanism. We normalize the similarity to [0, 1]:
+ˆ𝑤𝑖𝑗=
+z⊤
+𝑖h𝑗−min𝑘(z⊤
+𝑖h𝑘)
+max𝑘(z⊤
+𝑖h𝑘) −min𝑘(z⊤
+𝑖h𝑘) + 𝜖,
+(2)
+where 𝜖is a stability term. We then apply a threshold 𝜎to filter out
+chemically irrelevant atoms and normalize the result to obtain the
+aligned similarity weights 𝑎𝑖𝑗:
+˜𝑤𝑖𝑗=
+{︄
+ˆ𝑤𝑖𝑗
+if ˆ𝑤𝑖𝑗> 𝜎
+0
+otherwise ,
+𝑎𝑖𝑗=
+˜𝑤𝑖𝑗
+∑︁
+𝑟˜𝑤𝑖𝑟+ 𝜖.
+(3)
+Here, 𝑎𝑖𝑗denotes the learned alignment weight between peak 𝑖and
+atom 𝑗. The Peak-Aligned Fragment Context𝑐𝑖is then reconstructed
+as the alignment-weighted sum of atoms:
+c𝑖=
+∑︁
+𝑗
+𝑎𝑖𝑗h𝑗.
+(4)
+Physics-Informed Fragmentation Supervision (Lfrag). To
+ensure the learned peak-atom interactions correspond to simulated
+fragmentation patterns, we verify the predicted attention against
+the physical fragments.
+We compute the Peak-Fragment Alignment Score 𝑆𝑖𝑘by aggre-
+gating the attention weights over the normalized support of each
+fragment. This effectively measures the overlap between the peak’s
+receptive field and the fragment’s physical structure:
+𝑆𝑖𝑘=
+𝑁𝑎𝑡𝑜𝑚𝑠
+∑︁
+𝑗=1
+ˆ𝑤𝑖𝑗·
+𝑀𝑘𝑗
+∑︁𝑁𝑎𝑡𝑜𝑚𝑠
+𝑙=1
+𝑀𝑘𝑙+ 𝜖
+.
+(5)
+Here, 𝑀𝑘𝑗/∑︁
+𝑙𝑀𝑘𝑙normalizes the mask so that 𝑆𝑖𝑘is the mean
+alignment strength over 𝑓𝑘’s atoms. We use the pre-threshold sim-
+ilarity ˆ𝑤𝑖𝑗, leaving sparsity to 𝜎and Llocal. Finally, we employ a
+Max-Coverage Loss to enforce that every physically detectable
+fragment 𝑓𝑘is explained by its best-matching spectral peak. Writ-
+ing 𝑆max
+𝑘
+= max𝑖∈{1,...,𝑁𝑝𝑒𝑎𝑘𝑠} 𝑆𝑖𝑘for the alignment score of 𝑓𝑘’s
+best-matching peak,
+Lfrag = −1
+𝐾
+𝐾
+∑︁
+𝑘=1
+log max (︁𝑆max
+𝑘
+, 𝜖)︁.
+(6)
+We clamp at 𝜖= 10−8 rather than adding it, so an unmatched
+fragment contributes a bounded constant −log𝜖and no gradient.
+Taking the maximum per fragment also lets isomeric fragments
+sharing an 𝑚/𝑧attend to the same peak. Note that Eq. (6) maxi-
+mizes over all peaks without a hard 𝑚/𝑧constraint so that peak
+assignments remain learnable, while Eq. (5) rewards fragment cover-
+age without an explicit off-fragment penalty; sparsity thresholding
+(𝜎) and the local/global contrastive objectives jointly regularize
+off-fragment attention.
+Fine-Grained Peak-Fragment Alignment (Llocal). With the
+attention now structurally grounded, we align the resulting sub-
+structure representations with their spectral counterparts. The con-
+text vectors C = {c𝑖}
+𝑁𝑝𝑒𝑎𝑘𝑠
+𝑖=1
+from Eq. (4) give one pooled substruc-
+ture per peak. To make each context distinguishable, we employ a
+symmetric bidirectional contrastive objective that operates intra-
+molecularly, drawing negatives from the remaining peaks of the
+same spectrum.
+
+
+Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Table 1: Spectrum-Molecule retrieval hit rate (%) on MassSpecGym with both mass- and formula-condition. The best performing
+model for each metric is bold and the second best is underlined.
+Model
+By Mass
+By Formula
+Hit @ 1
+Hit @ 5
+Hit @ 20
+Hit @ 1
+Hit @ 5
+Hit @ 20
+Random
+0.37
+2.01
+8.22
+3.06
+11.35
+27.74
+DeepSets
+1.47
+6.21
+19.23
+4.42
+14.46
+30.76
+Fingerprint FFN
+2.54
+7.59
+24.66
+5.09
+14.69
+31.97
+DeepSets + Fourier features
+5.24
+12.58
+28.21
+6.56
+16.46
+33.46
+CMSSP
+3.85
+5.44
+7.71
+3.61
+5.66
+8.53
+ESP
+10.71
+24.84
+42.66
+11.05
+27.42
+52.20
+MIST
+14.64
+34.87
+59.15
+9.57
+22.11
+41.12
+JESTR
+15.13
+36.75
+60.32
+11.85
+32.95
+61.46
+CLIP-baseline
+14.26
+33.37
+58.62
+11.26
+32.73
+64.01
+PiFA
+17.19
+38.29
+61.19
+13.87
+35.00
+64.29
+name
+Query
+Ground Truth
+MIST
+CLIP-baseline
+PiFA
+MassSpecGymID
+0222149
+MassSpecGymID
+0071670
+MassSpecGymID
+0214756
+Figure 3: Case study on molecular retrieval task.
+First, the Peak-to-Fragment loss L𝑃→𝐹ensures that each spectral
+peak 𝑖retrieves its own pooled substructure among all contexts in
+the spectrum (normalizing over fragment contexts 𝑘):
+L𝑃→𝐹= −
+1
+𝑁𝑝𝑒𝑎𝑘𝑠
+∑︁
+𝑖
+log
+exp(z𝑖· c𝑖/𝜏)
+∑︁
+𝑘exp(z𝑖· c𝑘/𝜏) .
+(7)
+Conversely, the Fragment-to-Peak loss L𝐹→𝑃ensures that each
+pooled context c𝑖is correctly mapped back to its originating spectral
+signal (normalizing over peaks 𝑘):
+L𝐹→𝑃= −
+1
+𝑁𝑝𝑒𝑎𝑘𝑠
+∑︁
+𝑖
+log
+exp(c𝑖· z𝑖/𝜏)
+∑︁
+𝑘exp(c𝑖· z𝑘/𝜏) .
+(8)
+where 𝜏is the local temperature. The final local alignment objective
+is the symmetric average:
+Llocal = 1
+2 (L𝑃→𝐹+ L𝐹→𝑃) .
+(9)
+3.4
+Cross-scale Global Alignment
+While the fine-grained alignment module provides high-resolution
+structural verification, focusing solely on local substructures may
+overlook the macroscopic topology of the molecule. Robust retrieval
+therefore also demands a scaffold-level perspective that situates
+each local match within the molecule as a whole.
+To complement the fine-grained objectives, we enforce a coarse-
+grained alignment between the holistic representations m and s
+defined in Section 3.1. Given a mini-batch B = {(𝐺𝑎,𝑆𝑎)}𝐵
+𝑎=1 of
+matched spectrum–molecule pairs, we adopt a symmetric InfoNCE
+objective in which the remaining 𝐵−1 entries serve as negatives
+in both directions:
+Lglobal = −1
+2𝐵
+𝐵
+∑︁
+𝑎=1
+(︃
+log
+𝑒sim(s𝑎,m𝑎)/𝜏𝑔
+∑︁𝐵
+𝑏=1 𝑒sim(s𝑎,m𝑏)/𝜏𝑔
++ log
+𝑒sim(m𝑎,s𝑎)/𝜏𝑔
+∑︁𝐵
+𝑏=1 𝑒sim(m𝑎,s𝑏)/𝜏𝑔
+)︃
+,
+(10)
+
+
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Wentao Wei et al.
+Table 2: Ablation Study on different Strategies (%).
+Strategy
+Metrics
+FA
+GA
+PI
+PT
+Hit @ 1
+Hit @ 5
+Hit @ 20
+By Mass
+✓
+✗
+✗
+✓
+0.40
+2.64
+8.53
+✓
+✗
+✓
+✓
+0.48
+2.82
+12.63
+✗
+✓
+✗
+✗
+1.36
+5.38
+18.33
+✓
+✓
+✓
+✗
+1.89
+8.19
+22.67
+✗
+✓
+✗
+✓
+14.26
+33.37
+58.62
+✓
+✓
+✗
+✓
+16.40
+38.14
+60.28
+✓
+✓
+✓
+✓
+17.19
+38.29
+61.19
+By Formula
+✓
+✗
+✗
+✓
+3.91
+13.78
+35.42
+✓
+✗
+✓
+✓
+4.74
+17.39
+38.15
+✗
+✓
+✗
+✗
+4.65
+13.51
+29.05
+✓
+✓
+✓
+✗
+5.75
+16.59
+35.70
+✗
+✓
+✗
+✓
+11.26
+32.73
+64.01
+✓
+✓
+✗
+✓
+12.80
+34.81
+64.56
+✓
+✓
+✓
+✓
+13.87
+35.00
+64.29
+Hit@1
+Hit@5
+Hit@20
+0
+10
+20
+30
+40
+50
+60
+70
+Hit rate (%)
+10.9
+26.1
+50.5
+11.7
+27.6
+52.9
+13.2
+30.2
+56.0
+13.9
+35.0
+64.3
+(A)
+Robustness to noisy supervision
+0.5
+0.3
+0.1
+0.0(PiFA)
+Hit@1
+Hit@5
+Hit@20
+0
+10
+20
+30
+40
+50
+60
+70
+Hit rate (%)
+11.3 11.3 12.6 13.9
+27.8
+32.7 33.3 35.0
+53.8
+64.0 64.3 65.0
+(B)
+Sensitivity to sparsity threshold σ
+CLIP-baseline
+0.0
+0.3
+0.5(PiFA)
+Training set
+Validation set
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Similarity
+(C)
+Degradation under missing guidance
+MAGMa Annotated
+MAGMa Unannotated
+[0,0.2)
+[0.2,0.3)
+[0.3,0.4)
+[0.4,0.5)
+[0.5,0.6)
+[0.6,0.7)
+[0.7,0.8)
+[0.8,1.0]
+0.6
+0.7
+0.8
+0.9
+1.0
+Similarity
+1,793
+12,555
+30,910
+43,254
+50,975
+34,499
+15,088
+15,982
+(D)
+Alignment quality vs. coverage
+Figure 4: Robustness analysis of PiFA.
+where 𝜏𝑔is the global temperature. The two terms correspond to
+the spectrum-to-molecule and molecule-to-spectrum directions,
+jointly anchoring the joint embedding space by pulling matched
+pairs together against in-batch decoys.
+Finally, PiFA is optimized end-to-end by minimizing the syn-
+ergistic loss function, balancing global retrieval capability with
+physically guided fine-grained precision:
+LPiFA = 𝜆𝑔Lglobal + 𝜆𝑙Llocal + 𝜆𝑓Lfrag.
+(11)
+where 𝜆𝑔, 𝜆𝑙, and 𝜆𝑓are hyperparameters governing the strength
+of the physical constraints. By jointly optimizing these terms, PiFA
+learns representations that are both globally coherent and locally
+grounded in the physics of fragmentation.
+4
+Experiments
+To verify the effectiveness of our proposed method, we perform
+extensive experiments to answer the following research questions:
+• RQ1. How effective is PiFA in molecular retrieval benchmarks?
+• RQ2. What impacts do the various components of PiFA have
+on its performance, and how robust is the framework under
+imperfect conditions?
+• RQ3. Is our proposed method applicable in other MS/MS identi-
+fication tasks beyond small molecules?
+• RQ4. Has PiFA captured the physical fine-grained knowledge
+with insightful interpretations on mass spectra?
+4.1
+Results on Molecule Retrieval Benchmark
+(RQ1)
+We conduct a comprehensive evaluation of PiFA on MassSpec-
+Gym [3], a high-quality benchmark specifically designed for mass
+spectrometry-based molecular identification.
+Implementation Details. Our framework is implemented in Py-
+Torch. For the spectral encoder, we employ the pre-trained DreaMS
+model [4], a Transformer that processes spectra as unordered peak
+sets to extract chemically semantic features. For the molecular en-
+coder, we utilize the Edge-augmented Graph Transformer (EGT) [16,
+28], chosen for its explicit modeling of edge (bond) features. We
+optimize the model using Adam with a batch size of 256 for up
+to 100 epochs. The learning rate is initialized at 3 × 10−4 with a
+1,000-step warm-up, followed by a decay factor of 0.825 per epoch.
+Structurally, we freeze the DreaMS backbone for the first 3 epochs
+to stabilize the randomly initialized molecular encoder. The PiFA
+module is activated after 10 epochs.
+Baselines. We compare PiFA against a comprehensive suite of
+methods categorized into three groups: (1) Prediction-based Rank-
+ing: A Random lower bound, Fingerprint FFN, and MIST, which
+ranks candidates via cosine similarity of predicted fingerprints,
+and ESP [21], which ranks candidates by ensembling MLP- and
+GNN-based forward spectrum predictors; (2) Set-based Encoders:
+DeepSets and DeepSets+Fourier, which model spectra as permutation-
+invariant sets of peaks; (3) Contrastive Alignment: CMSSP and
+JESTR, which employ dual-encoder architectures for global graph-
+spectrum alignment. Crucially, to isolate the contribution of our
+fine-grained physics constraint, we implement CLIP-baseline that
+shares the identical backbone architecture with PiFA but is trained
+solely with a global contrastive loss.
+Performance Analysis. As reported in Table 1, PiFA consis-
+tently establishes state-of-the-art performance across all metrics.
+In the standard mass-constrained setting, PiFA achieves a Hit@1 of
+17.19%, surpassing the strongest contrastive baseline (JESTR) by a
+relative margin of 13.6%. This advantage is particularly pronounced
+in the rigorous formula-constrained setting, where candidates share
+identical atomic compositions. Here, PiFA attains a Hit@1 of 13.87%,
+significantly outperforming JESTR (11.85%) and MIST (9.57%) with
+relative improvements of 17.0% and 44.9%, respectively.
+The substantial performance drop of fingerprint-based methods
+(e.g., MIST) in the formula-constrained setting exposes the limita-
+tion of using compressed molecular proxies, which fail to capture
+subtle structural variations. Conversely, the failure of set-based
+
+
+Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Table 3: Identification numbers across three species at 1%
+FDR.
+C. elegans
+Human
+A. thaliana
+PSMs
+MaxQuant
+109,408
+323,870
+409,357
+DeepSearch
+116,234
+327,269
+425,913
+PiFA
+121,741
+335,801
+428,186
+Unique Peptides
+MaxQuant
+26,392
+89,798
+92,586
+DeepSearch
+28,178
+103,454
+97,604
+PiFA
+29,005
+105,001
+97,856
+Figure 5: Identification rate of C. elegans and Human across
+different FDR thresholds.
+methods (e.g., DeepSets) underscores that ignoring physical frag-
+mentation logic leads to poor structure elucidation. Most notably,
+while global contrastive methods like JESTR represent the strongest
+baseline, they suffer from a granularity mismatch, mapping struc-
+turally similar molecules to proximate points in the latent space
+without resolving their fine-grained differences.
+Additionally, the direct comparison with the CLIP-baseline iso-
+lates the specific contribution of our fine-grained objective and
+physical knowledge. Despite sharing identical backbone architec-
+tures, PiFA yields a relative improvement of 20.5% in Hit@1 (17.19%
+vs. 14.26%) over the global-only approach. This substantial gap
+confirms that while global alignment can retrieve a coarse neigh-
+borhood, explicitly grounding spectral peaks in local substructures
+is indispensable for the high-precision resolution required to dis-
+tinguish complex structural isomers.
+To visually demonstrate the superior discriminative power of
+PiFA, we present a case study comparing our model against the
+leading fingerprint method (MIST) and the global-only CLIP base-
+line (Figure 3). For structurally unambiguous instances (e.g., query
+0071670), both MIST and the global-only baseline successfully re-
+trieve the ground truth. However, performance diverges signifi-
+cantly in complex scenarios. While MIST falters when processing
+intricate scaffolds, and the global-only baseline fails to distinguish
+between structurally proximate isomers (e.g., queries 0214756 and
+0222149), PiFA consistently identifies the correct structure, show-
+casing its robustness across degrees of structural complexity.
+4.2
+Ablation and Robustness Analysis (RQ2)
+Ablation study. We conduct a comprehensive study on MassSpec-
+Gym to validate our design, examining the incremental contribu-
+tions of the Global Alignment (GA), Fine-grained Alignment (FA),
+and Physics-Informed (PI) modules, as well as the effect of DreaMS
+Pre-Training (PT) (Table 2). Starting from the GA-only baseline
+(Hit@1 14.26%), integrating FA yields a substantial leap to 16.40%
+in the mass-constrained setting. Crucially, this gain arises under an
+identical backbone and parameter count and without any MAGMa
+supervision, which isolates the fine-grained alignment mechanism
+itself, rather than added supervision or capacity, as the causal source
+of improvement, confirming that holistic embeddings suffer from
+a granularity mismatch and that explicitly modeling local peak–
+substructure interactions recovers critical semantic detail. Data-
+driven FA alone is nonetheless insufficient: removing GA causes a
+catastrophic collapse, since GA supplies the macroscopic context
+that prevents the model from being misled by local noise—an effect
+most severe in the vast By Mass search space. Adding the PI con-
+straint then contributes a further, smaller increment on top (16.40
+→17.19 by mass; 12.80 →13.87 by formula) with Hit@20 remain-
+ing comparable, showing that while learnable attention captures
+general correlations, the physical prior anchors it to chemically
+valid dissociation paths and filters out spurious ones. Finally, the PT
+ablation is conducted from the backbone side: trained entirely from
+scratch, PiFA retains its full margin (+23.7% vs. +23.2% Hit@1 by
+formula), confirming the improvement stems from the alignment
+objective itself, not from a pre-trained backbone.
+Robustness analysis. We analyze robustness to imperfect phys-
+ical supervision from two perspectives, stability and tolerance (Fig. 4
+and Appendix B.2). We first examine sensitivity to the sparsity
+threshold 𝜎(Fig. 4B). Sparsity is beneficial, while PiFA remains
+effective across the tested non-zero thresholds. Removing it (𝜎= 0)
+drops Hit@20 to 53.77, below the global-only baseline, whereas
+performance remains stable for non-zero 𝜎(Hit@1 13.87 at 𝜎= 0.5
+vs. 12.62 at 𝜎= 0.3). We next assess how PiFA relies on—yet is
+not tethered to—its physical prior. When reliable guidance is avail-
+able it is demonstrably beneficial: molecules with valid MAGMa
+supervision attain higher spectrum–molecule similarity with lower
+variance (Fig. 4C, and Appendix Table 7), and this quality improves
+steadily with fragment coverage (Fig. 4D). Moreover, top-1 accuracy
+degrades smoothly rather than abruptly as the prior is corrupted
+(13.87 →10.90 at the highest noise level, Fig. 4A), showing that
+fine-grained alignment survives both unreliable and missing super-
+vision. These results indicate that PiFA treats physics as a corrigible
+prior—capitalizing on reliable guidance while still recovering trans-
+ferable structural knowledge when supervision is noisy or absent.
+Further hyper-parameter studies appear in Appendix B.1.
+4.3
+Extension to Peptide Identification (RQ3)
+Beyond small molecules, we test how far PiFA’s framework trans-
+fers by extending it to peptide identification. Although conceptually
+analogous to molecular retrieval, proteomics substitutes biological
+sequences for molecular graphs and is governed by an entirely dif-
+ferent fragmentation regime (𝑏- and𝑦-ions). Experiments show that
+PiFA applies successfully to peptide identification tasks, indicating
+the potential of the paradigm beyond a fragmentation regime.
+
+
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Wentao Wei et al.
+MassSpecGymID0222149
+m/z
+Atom index
+Figure 6: Qualitative analysis of Fine-Grained Peak-Fragment Alignment with similarity weights.
+UMAP 1
+UMAP 2
+UMAP 1
+UMAP 2
+(A)
+(B)
+Figure 7: UMAP visualization of the learned joint spectrum-molecule embedding space. The embeddings are color-coded by (A)
+Morgan fingerprint clusters and (B) k-Nearest Neighbor (kNN) clusters of molecular scaffolds.
+Experimental Setup and Baselines. We benchmark on three
+proteome-wide datasets: C. elegans, Human, and A. thaliana. Fol-
+lowing the protocol of recent work [42], raw MS/MS spectra are
+processed with ThermoRawFileParser [15] using native peak pick-
+ing, and searches are conducted against UniProtKB reference pro-
+teomes with common contaminants. We compare PiFA against
+MaxQuant [6] and DeepSearch [42], reporting Unique Peptides and
+Peptide-Spectrum Matches (PSMs) at a strict 1% FDR.
+Performance Analysis. As summarized in Table 3, PiFA consis-
+tently outperforms DeepSearch across all species, improving iden-
+tified peptides by 1.6% and PSMs by 2.6% on average at the 1% FDR
+threshold. This advantage is most pronounced in absolute terms on
+the Human dataset, where a dense search space and high spectral
+noise make global features ambiguous: PiFA recovers 335,801 PSMs
+against the baseline’s 327,269, indicating that explicitly supervising
+peak-fragment correspondences helps separate correct sequences
+from high-scoring decoys. We further examine identification sen-
+sitivity across FDR thresholds via the identification rate vs. FDR
+(Figure 5). PiFA’s curve consistently lies above DeepSearch at any
+given error rate, and the gap widens in the ultra-low FDR regime
+(< 0.1%). This shows that our alignment-based optimization is es-
+pecially effective at rescuing high-confidence identifications that
+purely data-driven models miss for lack of explicit structural verifi-
+cation—showing that the paradigm’s benefit extends to proteomics.
+4.4
+Analysis and Visualization (RQ4)
+While the quantitative results demonstrate PiFA’s retrieval superi-
+ority, it is critical to verify whether these gains stem from genuine
+physical understanding or mere statistical overfitting. To address
+RQ4, we provide a qualitative interpretation through a detailed case
+study and a topological analysis of the joint embedding space.
+Case Study on Fine-grained Alignment. To validate the model’s
+explainability, we explicitly visualize the alignment attention ma-
+trix, which acts as a proxy for the model’s "chemical reasoning." As il-
+lustrated in Figure 6, PiFA successfully establishes interpretable cor-
+respondences between spectral peaks and their plausible fragment
+
+
+Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+substructures. Specifically, for the query MassSpecGymID0222149,
+PiFA accurately aligns the low-mass peak at 𝑚/𝑧56.05 with the
+pyrrolidine moiety, while mid-range signals such as 𝑚/𝑧160.06 and
+186.07 are mapped to the tricyclic aromatic cores that constitute
+the molecule’s fundamental skeleton. As the mass-to-charge ratio
+increases, the model dynamically shifts its focus to higher-order
+complexity, notably identifying the near-complete molecular scaf-
+fold at 𝑚/𝑧253.08. This distinct activation pattern confirms that
+PiFA effectively "reads" the fragmentation rules inherent to mass
+spectrometry, verifying that the physical constraints successfully
+guide the model away from spurious correlations.
+Joint Embedding Space Visualization. To verify that the
+model preserves structural semantics within the learned latent
+space, we visualize the joint embedding via UMAP [22] from two
+complementary perspectives. Colored by molecular fingerprints
+(Fig. 7A), the embeddings form well-separated, cohesive clusters
+rather than a diffuse cloud, indicating that the learned space re-
+spects macroscopic chemical regularities. Colored by structural
+KNN neighbors (Fig. 7B), the embeddings of molecules sharing a
+common scaffold fall into tightly grouped regions, so that structural
+hierarchy is preserved beyond coarse-grained matching.
+5
+Conclusion
+In this work, we introduced Physics-Informed Fine-Grained Align-
+ment (PiFA), a framework that resolves the critical granularity
+mismatch in mass spectrometry analysis by explicitly grounding
+representation learning in physical fragmentation evidence. By
+guiding fine-grained alignment between spectral peaks and causal
+molecular substructures, PiFA establishes new state-of-the-art per-
+formance on the MassSpecGym benchmark, demonstrating superior
+discriminative power against structural isomers compared to holis-
+tic embedding paradigms. Furthermore, its extension to peptide
+identification shows that the paradigm carries over to a fragmenta-
+tion regime governed by different physics, suggesting a promising
+direction for interpretable alignment across MS/MS tasks. Beyond
+retrieval, we posit that the structurally-aware embeddings learned
+by PiFA provide a robust latent space. These encoders serve as a
+potent catalyst for advanced applications, including controllable
+molecule generation and forward mass spectrum prediction.
+Acknowledgments
+This study has been supported by Shenzhen Medical Research Fund
+[C2403001], the Guangdong Province Key Laboratory of Compu-
+tational Science at the Sun Yat-sen University [2026B1212170047],
+the National Natural Science Foundation of China [62502553], the
+Prevention and Control of Emerging and Major Infectious Diseases-
+National Science and Technology Major Project [2026ZD01999704],
+the Guangdong Basic and Applied Basic Research Foundation [2026A
+1515012792, 2025A1515060011], and the Major Project of Guangzhou
+National Laboratory [SRPG22-001].
+References
+[1] Ioana Bica, Anastasija Ilić, Matthias Bauer, Goker Erdogan, Matko Bošnjak, Chris-
+tos Kaplanis, Alexey A Gritsenko, Matthias Minderer, Charles Blundell, Razvan
+Pascanu, et al. 2024. Improving fine-grained understanding in image-text pre-
+training. arXiv preprint arXiv:2401.09865 (2024).
+[2] Montgomery Bohde, Mrunali Manjrekar, Runzhong Wang, Shuiwang Ji, and
+Connor W Coley. 2025. Diffms: Diffusion generation of molecules conditioned
+on mass spectra. arXiv preprint arXiv:2502.09571 (2025).
+[3] Roman Bushuiev, Anton Bushuiev, Niek F de Jonge, Adamo Young, Fleming
+Kretschmer, Raman Samusevich, Janne Heirman, Fei Wang, Luke Zhang, Kai
+Dührkop, et al. 2024. MassSpecGym: A benchmark for the discovery and identifi-
+cation of molecules. Advances in Neural Information Processing Systems 37 (2024),
+110010–110027.
+[4] Roman Bushuiev, Anton Bushuiev, Raman Samusevich, Corinna Brungs, Josef
+Sivic, and Tomáš Pluskal. 2026. Self-supervised learning of molecular representa-
+tions from millions of tandem mass spectra using DreaMS. Nature Biotechnology
+44, 4 (2026), 630–640.
+[5] Lu Chen, Bing Xia, Yu Wang, Xia Huang, Yucheng Gu, Wenlin Wu, and Yan
+Zhou. 2024. Cmssp: A contrastive mass spectra-structure pretraining model for
+metabolite identification. Analytical Chemistry 96, 42 (2024), 16871–16881.
+[6] Jürgen Cox and Matthias Mann. 2008. MaxQuant enables high peptide identifica-
+tion rates, individualized ppb-range mass accuracies and proteome-wide protein
+quantification. Nature biotechnology 26, 12 (2008), 1367–1372.
+[7] Kai Dührkop, Markus Fleischauer, Marcus Ludwig, Alexander A Aksenov,
+Alexey V Melnik, Marvin Meusel, Pieter C Dorrestein, Juho Rousu, and Sebas-
+tian Böcker. 2019. SIRIUS 4: a rapid tool for turning tandem mass spectra into
+metabolite structure information. Nature methods 16, 4 (2019), 299–302.
+[8] Kai Dührkop, Huibin Shen, Marvin Meusel, Juho Rousu, and Sebastian Böcker.
+2015. Searching molecular structure databases with tandem mass spectra using
+CSI: FingerID. Proceedings of the National Academy of Sciences 112, 41 (2015),
+12580–12585.
+[9] Joshua E Elias and Steven P Gygi. 2007. Target-decoy search strategy for increased
+confidence in large-scale protein identifications by mass spectrometry. Nature
+methods 4, 3 (2007), 207–214.
+[10] Samuel Goldman, John Bradshaw, Jiayi Xin, and Connor Coley. 2023. Prefix-
+tree decoding for predicting mass spectra from molecules. Advances in neural
+information processing systems 36 (2023), 48548–48572.
+[11] Samuel Goldman, Janet Li, and Connor W Coley. 2024. Generating molecular
+fragmentation graphs with autoregressive neural networks. Analytical Chemistry
+96, 8 (2024), 3419–3428.
+[12] Samuel Goldman, Jeremy Wohlwend, Martin Stražar, Guy Haroush, Ramnik J
+Xavier, and Connor W Coley. 2023. Annotating metabolite mass spectra with
+domain-inspired chemical formula transformers. Nature Machine Intelligence 5, 9
+(2023), 965–979.
+[13] Hao Guo, Kebing Xue, Haiming Sun, Weihao Jiang, and Shiliang Pu. 2023. Con-
+trastive learning-based embedder for the representation of tandem mass spectra.
+Analytical Chemistry 95, 20 (2023), 7888–7896.
+[14] Yuhui Hong, Sujun Li, Yuzhen Ye, and Haixu Tang. 2025. FIDDLE: a deep learning
+method for chemical formulas prediction from tandem mass spectra. Nature
+Communications 16, 1 (2025), 11102.
+[15] Niels Hulstaert, Jim Shofstahl, Timo Sachsenberg, Mathias Walzer, Harald
+Barsnes, Lennart Martens, and Yasset Perez-Riverol. 2020. ThermoRawFileParser:
+modular, scalable, and cross-platform RAW file conversion. Journal of proteome
+research 19, 1 (2020), 537–542.
+[16] Md Shamim Hussain, Mohammed J Zaki, and Dharmashankar Subramanian. 2022.
+Global self-attention as a replacement for graph convolution. In Proceedings of the
+28th ACM SIGKDD conference on knowledge discovery and data mining. 655–665.
+[17] Apurva Kalia, Yan Zhou Chen, Dilip Krishnan, and Soha Hassoun. 2025. JESTR:
+Joint Embedding Space Technique for Ranking candidate molecules for the anno-
+tation of untargeted metabolomics data. Bioinformatics 41, 7 (2025), btaf354.
+[18] Tobias Kind and Oliver Fiehn. 2007. Seven Golden Rules for heuristic filtering of
+molecular formulas obtained by accurate mass spectrometry. BMC bioinformatics
+8, 1 (2007), 105.
+[19] Benno Krojer, Vaibhav Adlakha, Vibhav Vineet, Yash Goyal, Edoardo Ponti, and
+Siva Reddy. 2022. Image retrieval from contextual descriptions. arXiv preprint
+arXiv:2203.15867 (2022).
+[20] Liunian Harold Li, Pengchuan Zhang, Haotian Zhang, Jianwei Yang, Chunyuan
+Li, Yiwu Zhong, Lijuan Wang, Lu Yuan, Lei Zhang, Jenq-Neng Hwang, et al. 2022.
+Grounded language-image pre-training. In Proceedings of the IEEE/CVF conference
+on computer vision and pattern recognition. 10965–10975.
+[21] Xinmeng Li, Yan Zhou Chen, Apurva Kalia, Hao Zhu, Li-ping Liu, and Soha
+Hassoun. 2024. An Ensemble Spectral Prediction (ESP) model for metabolite
+annotation. Bioinformatics 40, 8 (2024), btae490. doi:10.1093/bioinformatics/
+btae490
+[22] Leland McInnes, John Healy, and James Melville. 2018. Umap: Uniform man-
+ifold approximation and projection for dimension reduction. arXiv preprint
+arXiv:1802.03426 (2018).
+[23] Michael Murphy, Stefanie Jegelka, Ernest Fraenkel, Tobias Kind, David Healey,
+and Thomas Butler. 2023. Efficiently predicting high resolution mass spectra
+with graph neural networks. In International Conference on Machine Learning.
+PMLR, 25549–25562.
+[24] Dai Hai Nguyen, Canh Hao Nguyen, and Hiroshi Mamitsuka. 2019. Recent
+advances and prospects of computational methods for metabolite identification: a
+
+
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Wentao Wei et al.
+review with emphasis on machine learning approaches. Briefings in bioinformatics
+20, 6 (2019), 2028–2043.
+[25] Letitia Parcalabescu, Michele Cafagna, Lilitta Muradjan, Anette Frank, Iacer
+Calixto, and Albert Gatt. 2022. VALSE: A task-independent benchmark for vision
+and language models centered on linguistic phenomena. In Proceedings of the
+60th Annual Meeting of the Association for Computational Linguistics (Volume 1:
+Long Papers). 8253–8280.
+[26] Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh,
+Sandhini Agarwal, Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark,
+et al. 2021. Learning transferable visual models from natural language supervision.
+In International conference on machine learning. PMLR, 8748–8763.
+[27] Jiahua Rao, Hanjing Lin, Leyu Chen, Jiancong Xie, Shuangjia Zheng, and Yuedong
+Yang. 2025. Multi-modal contrastive learning with negative sampling calibration
+for phenotypic drug discovery. In 2025 IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR). IEEE, 30752–30762.
+[28] Jiahua Rao, Dahao Xu, Wentao Wei, Yicong Chen, Mingjun Yang, and Yuedong
+Yang. 2025. Quadruple attention in many-body systems for accurate molecu-
+lar property predictions. In Forty-second International Conference on Machine
+Learning.
+[29] Lars Ridder, Justin JJ van der Hooft, and Stefan Verhoeven. 2014. Automatic
+compound annotation from mass spectrometry data using MAGMa. Mass Spec-
+trometry 3, Special_Issue_2 (2014), S0033–S0033.
+[30] Anil K Shukla and Jean H Futrell. 2000. Tandem mass spectrometry: dissociation
+of ions by collisional activation. Journal of mass spectrometry 35, 9 (2000), 1069–
+1090.
+[31] Xichen Sun, Wentao Wei, Jiahua Rao, Jiancong Xie, and Yuedong Yang. 2026. De
+novo molecular generation from mass spectra via many-body enhanced diffusion.
+In Proceedings of the AAAI Conference on Artificial Intelligence, Vol. 40. 1042–1050.
+[32] Mingxun Wang, Jeremy J Carver, Vanessa V Phelan, Laura M Sanchez, Neha Garg,
+Yao Peng, Don Duy Nguyen, Jeramie Watrous, Clifford A Kapono, Tal Luzzatto-
+Knaan, et al. 2016. Sharing and community curation of mass spectrometry data
+with Global Natural Products Social Molecular Networking. Nature biotechnology
+34, 8 (2016), 828–837.
+[33] Mingxun Wang, Jian Wang, Jeremy Carver, Benjamin S Pullman, Seong Won
+Cha, and Nuno Bandeira. 2018. Assembling the community-scale discoverable
+human proteome. Cell systems 7, 4 (2018), 412–421.
+[34] Runzhong Wang, Rui-Xi Wang, Mrunali Manjrekar, and Connor W Coley. 2025.
+Neural graph matching improves retrieval augmented generation in molecular
+machine learning. arXiv preprint arXiv:2502.17874 (2025).
+[35] Yinkai Wang, Xiaohui Chen, Liping Liu, and Soha Hassoun. 2025. MADGEN:
+Mass-spec attends to de novo molecular generation. In International Conference
+on Learning Representations, Vol. 2025. 21302–21317.
+[36] Jennifer N Wei, David Belanger, Ryan P Adams, and D Sculley. 2019. Rapid
+prediction of electron–ionization mass spectrometry using neural networks. ACS
+central science 5, 4 (2019), 700–708.
+[37] David S Wishart. 2016. Emerging applications of metabolomics in drug discovery
+and precision medicine. Nature reviews Drug discovery 15, 7 (2016), 473–484.
+[38] Sebastian Wolf, Stephan Schmidt, Matthias Müller-Hannemann, and Steffen
+Neumann. 2010. In silico fragmentation for computer assisted identification of
+metabolite mass spectra. BMC bioinformatics 11, 1 (2010), 148.
+[39] Jinyu Yang, Jiali Duan, Son Tran, Yi Xu, Sampath Chanda, Liqun Chen, Belinda
+Zeng, Trishul Chilimbi, and Junzhou Huang. 2022. Vision-language pre-training
+with triple contrastive learning. In Proceedings of the IEEE/CVF conference on
+computer vision and pattern recognition. 15671–15680.
+[40] Adamo Young, Hannes Röst, and Bo Wang. 2024. Tandem mass spectrum predic-
+tion for small molecules using graph transformers. Nature Machine Intelligence 6,
+4 (2024), 404–416.
+[41] Adamo Young, Fei Wang, David Wishart, Bo Wang, Hannes Röst, and Russ
+Greiner. 2024. FraGNNet: a deep probabilistic model for mass spectrum prediction.
+arXiv preprint arXiv:2404.02360 (2024).
+[42] Yonghan Yu and Ming Li. 2025. Towards highly sensitive deep learning-based
+end-to-end database search for tandem mass spectrometry. Nature Machine
+Intelligence 7, 1 (2025), 85–95.
+[43] Yan Zeng, Xinsong Zhang, and Hang Li. 2021. Multi-grained vision language
+pre-training: Aligning texts with visual concepts. arXiv preprint arXiv:2111.08276
+(2021).
+[44] Yiwu Zhong, Jianwei Yang, Pengchuan Zhang, Chunyuan Li, Noel Codella, Liu-
+nian Harold Li, Luowei Zhou, Xiyang Dai, Lu Yuan, Yin Li, et al. 2022. Regionclip:
+Region-based language-image pretraining. In Proceedings of the IEEE/CVF confer-
+ence on computer vision and pattern recognition. 16793–16803.
+A
+Model Architecture
+A.1
+Backbone Models for Molecular Retrieval
+Spectrum Encoder. We use DreaMS [4], a 7-layer Transformer
+operating on unordered peak sets with Graphormer-inspired atten-
+tion that encodes Fourier-based 𝑚/𝑧differences to capture isotopic
+patterns. Peaks are tokenized via learnable intensity embeddings,
+sinusoidal Fourier 𝑚/𝑧features, and a prepended precursor token.
+Pre-trained on GeMS via Masked Peak Prediction (MPP), DreaMS
+provides chemically informative spectral representations.
+Molecule Encoder. We adopt the Edge-augmented Graph Trans-
+former (EGT) [16], which explicitly evolves dedicated edge channels
+(e.g., bond order and spatial distance) alongside node features. This
+enables learning bond-specific fragility patterns central to fragmen-
+tation, while global self-attention captures long-range electronic
+effects and rearrangements needed to distinguish structural iso-
+mers.
+A.2
+Backbone Models for Peptide Identification
+We adopt DeepSearch [42], a contrastive Transformer encoder–
+decoder comprising a PeakEncoder (for discretized peak sets) and
+a Multimodal Peptide Decoder (for amino acid sequences). By pro-
+jecting spectra and peptides into a shared latent space for global
+alignment, DeepSearch provides a strong foundation upon which
+our Peak-Fragment Alignment module resolves fine-grained corre-
+spondences.
+B
+Additional Analysis
+B.1
+Hyper-parameter and Efficiency Analysis
+Activation Epoch. PiFA uses a progressive curriculum, activating
+fine-grained and physics-informed objectives only after global em-
+beddings stabilize; premature activation injects noisy gradients into
+an unstructured space. As shown in Table 4, activating all losses
+at epoch 0 drops formula-constrained Hit@1 from 13.87 to 10.90
+(−21.4% relative), while deferring activation recovers performance
+monotonically, peaking at epoch 10. Even at epoch 5, Hit@20 falls
+from 64.29 to 55.01, confirming that early fine-grained constraints
+distort global retrieval neighborhoods.
+Table 4: Effect of the fine-grained alignment activation epoch
+under the formula-constrained setting (%).
+Activation Epoch
+Hit @ 1
+Hit @ 5
+Hit @ 20
+0
+10.90
+25.04
+50.87
+5
+13.33
+30.15
+55.01
+10 (PiFA)
+13.87
+35.00
+64.29
+Inference Efficiency and Scalability. Because fine-grained
+objectives are strictly training-only, inference relies solely on global
+dual-encoder similarity—matching standard contrastive models
+in parameter count, peak memory (5,210 MB), and avoiding any
+O(𝑁𝑝𝑒𝑎𝑘𝑠×𝑁𝑎𝑡𝑜𝑚𝑠) retrieval overhead. Benchmarked on a single
+RTX 4090 (100 queries × 3 repeats, batch size 1, 256 candidates, 5
+warm-up iterations excluded), PiFA differs from the baseline by
+only 0.1 ms per query, with the two encoders accounting for 99.8%
+of runtime (Table 5). Pre-computing query-independent molecular
+
+
+Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Table 5: Inference efficiency analysis of PiFA
+Phase
+CLIP-baseline (ms)
+PiFA (ms)
+Spectrum encoding
+95.39 ± 6.54
+95.37 ± 6.38
+Molecule encoding
+24.13 ± 7.06
+23.97 ± 7.40
+Global similarity
+0.05
+0.09
+Ranking
+0.14
+0.19
+Total
+119.71
+119.62
+embeddings offline further reduces per-query latency to 95.6 ms,
+leaving a sub-linear approximate nearest-neighbor lookup.
+Loss Weight Sensitivity. We further evaluate the sensitivity of
+PiFA to the loss weights (𝜆𝑔/𝜆𝑙/𝜆𝑓) under the formula-constrained
+setting (single seed) in Table 6.
+Table 6: Sensitivity analysis (%) of loss weights under the
+formula-constrained setting.
+Configuration
+GA / FA / PI
+Hit @ 1
+Hit @ 5
+Default
+1 / 0.5 / 0.03
+13.87
+35.00
+Lower global
+0.5 / 0.5 / 0.03
+12.88
+35.41
+Higher global
+2 / 0.5 / 0.03
+12.62
+34.54
+Lower local
+1 / 0.25 / 0.03
+13.34
+35.98
+Higher local
+1 / 1 / 0.03
+12.77
+35.84
+Higher PI
+1 / 0.5 / 0.05
+13.11
+34.58
+Higher PI
+1 / 0.5 / 0.1
+12.36
+35.41
+B.2
+Robustness Numerical Details
+To substantiate Section 4.2, we evaluate spectrum–molecule cosine
+similarity by MAGMa annotation availability and fragment cover-
+age. In Table 7, annotated molecules achieve higher mean similarity
+and lower variance than unannotated ones (0.9346 vs. 0.9280 on
+training; 0.6976 vs. 0.6057 on validation), with unannotated pairs
+showing graceful degradation rather than collapse.
+Across fragment coverage strata (Table 8), mean similarity in-
+creases nearly monotonically from 0.8453 at [0, 0.2) to 0.9308 at
+[0.7, 0.8), while standard deviation drops from 0.1661 to 0.0550.
+Even at the lowest coverage, similarity remains above 0.84, con-
+firming transferable structural alignment without reliance on dense
+supervision.
+B.3
+Quantitative Validation of Peak-Fragment
+Alignment
+To quantitatively validate peak-specific substructure alignment,
+we perform a peak-swap test on the MassSpecGym validation split
+(219,458 annotated peaks across 17,402 spectra and 3,166 molecules),
+comparing each peak’s atom-localization IoU against its MAGMa
+fragment mask with the mean IoU of 20 random other peaks from
+the same spectrum. As shown in Table 9, PiFA achieves a substan-
+tially larger matched-over-swapped IoU margin (+0.403 vs. +0.161
+for CLIP-baseline), confirming stronger peak-specific correspon-
+dence beyond global alignment.
+Table 7: Spectrum–molecule similarity by MAGMa annota-
+tion status (cf. Fig. 4C).
+Split
+MAGMa Status
+# Samples
+Mean
+Std
+Training
+Annotated
+187,180
+0.9346
+0.0322
+Unannotated
+6,939
+0.9280
+0.0348
+Validation
+Annotated
+17,876
+0.6976
+0.1709
+Unannotated
+1,553
+0.6057
+0.2139
+Table 8: Spectrum–molecule similarity by fragment coverage,
+pooled across the training and validation splits (cf. Fig. 4D).
+Fragment Coverage
+# Samples
+Mean
+Std
+[0.0, 0.2)
+1,793
+0.8453
+0.1661
+[0.2, 0.3)
+12,555
+0.8745
+0.1531
+[0.3, 0.4)
+30,910
+0.9071
+0.1078
+[0.4, 0.5)
+43,254
+0.9103
+0.0879
+[0.5, 0.6)
+50,975
+0.9172
+0.0755
+[0.6, 0.7)
+34,499
+0.9236
+0.0653
+[0.7, 0.8)
+15,088
+0.9308
+0.0550
+[0.8, 1.0]
+15,982
+0.9288
+0.0670
+Table 9: Peak-swap atom-localization IoU validation on the
+MassSpecGym validation set.
+Model
+Matched −Swapped IoU
+CLIP-baseline
++0.161
+PiFA
++0.403
+B.4
+Retrieval under Missing Annotations
+Table 10 compares PiFA against global-plus-local alignment with-
+out MAGMa supervision (GA+FA w/o MAGMa) on held-out queries
+stratified by MAGMa annotation status under the formula-constrained
+setting, showing consistent gains on both scorable and unscorable
+subsets. Note that the GA+FA w/o MAGMa checkpoint evaluated
+here differs from that in Table 2 due to a different random seed.
+B.5
+Embedding Space Visualization Comparison
+Figure 8 compares the UMAP visualizations of the learned embed-
+ding spaces for PiFA (A) and the CLIP-baseline (B), complementing
+Figure 7. PiFA forms tighter, more clearly separated clusters across
+distinct classes, whereas the CLIP-baseline exhibits more diffuse
+and overlapping distributions, confirming that fine-grained physi-
+cal alignment yields a more discriminative latent space.
+C
+Experimental Details for Molecular Retrieval
+Tasks
+C.1
+MAGMa Settings
+To provide physical supervision for our Peak-Fragment Alignment
+module, we utilize MAGMa [29] to generate simulated fragmen-
+tation trees. MAGMa performs systematic in silico fragmentation
+
+
+KDD 2027, August 1–5, 2027, San Jose, CA, USA.
+Wentao Wei et al.
+UMAP 1
+UMAP 2
+UMAP 1
+UMAP 2
+(A)
+(B)
+Figure 8: UMAP visualization of the learned embedding
+spaces for (A) PiFA and (B) CLIP-baseline, corresponding
+to Figure 7.
+Table 10: Held-out retrieval performance stratified by
+MAGMa annotation status on identical query subsets.
+MAGMa Status
+Spectra
+Model
+Hit@1 (%)
+Scorable
+14,853
+PiFA
+13.39
+GA+FA w/o MAGMa
+12.89
+Unscorable
+2,703
+PiFA
+16.54
+GA+FA w/o MAGMa
+13.98
+of training molecules and aligns the resulting substructures to ob-
+served spectral peaks.
+Configuration. We configure the fragmentation engine with
+a maximum recursion depth of 3 and up to 6 bond cleavages. Raw
+MS/MS spectra are filtered to the top-50 most intense peaks, to
+which candidate substructures are matched within a 20 ppm mass
+tolerance after adjusting theoretical masses for precursor adducts.
+The resulting atom-level binary masks serve as supervision targets
+for Lfrag.
+C.2
+Training Details
+Training Data. We evaluate on MassSpecGym [3] using its stan-
+dard Maximum Common Edge Subgraph (MCES) split, which en-
+forces structural separation across splits to prevent scaffold leakage
+and test out-of-distribution generalization (Table 11).
+Table 11: Data Statistics of MassSpecGym
+Split
+# Spectra
+# Molecules
+Training
+194,119
+25,046
+Validation
+19,429
+3,386
+Test
+17,556
+3,170
+Searching Details. Retrieval uses the benchmark’s official can-
+didate pools (up to 256 candidates per query; Table 12), drawn
+from 1M and 4M biologically relevant subsets and full PubChem.
+Decoys are filtered by a 10 ppm monoisotopic mass tolerance
+(mass-constrained) or exact molecular formula match (formula-
+constrained).
+Table 12: Retrieval Candidates Details on MassSpecGym.
+Type
+Max # of
+candidates
+Avg # of
+candidates
+Total # of
+candidates
+By Mass
+256
+251.43
+4,414,037
+By Formula
+256
+165.61
+2,907,395
+D
+Experimental Details for Peptide
+Identification
+D.1
+Training Details
+Training Data. Following DeepSearch [42], we train on the MassIVE-
+KB v.2 HCD spectrum library [33]. We retain unmodified peptides
+composed of the 20 canonical amino acids (6–32 residues) with
+precursor charge states from +2 to +4, and keep only the top-512
+most intense peaks within 𝑚/𝑧≤2,000. Partitioning the corpus 9:1
+into training and validation sets by unique peptide sequences to
+prevent data leakage yields 18,348,186 training PSMs across 919,135
+unique peptides (Table 13).
+Table 13: Data Statistics of Peptide Identification Tasks.
+Split
+# Spectra
+# Peptides
+# PSMs
+Training
+18,345,086
+919,135
+18,348,186
+Validation
+2,182,816
+107,885
+2,183,191
+Table 14: Search space on different species.
+Type
+C. elegans
+Human
+A. thaliana
+Spectra
+596,418
+912,238
+954,073
+Protein Sequences
+28,503
+105,719
+41,597
+Training Implementation. We use a 20-layer Spectrum En-
+coder and a 20-layer Peptide Decoder (10 unimodal, 10 multimodal;
+hidden dimension 1,024), trained with AdamW, a cosine schedule
+(peak LR 3 × 10−4), 30-step gradient accumulation (effective batch
+size 7,680), and mass-anchored negative sampling [42]. Under a
+progressive curriculum, we train with global alignment for 8 epochs
+before activating fine-grained alignment and peak masking.
+D.2
+Search Details
+Data Sources. Reference proteomes were obtained from UniProt for
+H. sapiens (UP000005640), A. thaliana (UP000006548), and C. elegans
+(UP000001940) (Table 14), with corresponding ProteomeXchange
+evaluation benchmarks PXD001468, PXD012708, and PXD001364.
+Data Preparation. Raw files were centroided to mzML via Ther-
+moRawFileParser [15], discarding spectra with < 64 peaks. Pro-
+teomes were augmented with contaminants and target-reverse
+decoys [9] for FDR estimation, then digested in silico (Lys-C for
+C. elegans; trypsin otherwise) into candidates of 7–32 residues,
+500–5,000 Da neutral mass, and ≤2 missed cleavages.

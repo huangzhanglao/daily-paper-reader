@@ -1,0 +1,2644 @@
+SPADE: Budgeted Cross-Modal Retrieval for Raman-Guided Discovery of
+Two-Dimensional Crystals
+Xiangwen Wang1∗, Ziwei Wang1, Ronghui Mu2, Qian Yang1∗
+1Department of Physics, Imperial College London, London, UK
+2Department of Computer Science, University of Exeter, Exeter, UK
+{xiangwen.wang, z.wang3, qian.yang}@imperial.ac.uk, r.mu2@exeter.ac.uk
+Abstract
+Raman spectra can serve as experimental queries for re-
+trieving candidate crystal structures, but conventional ap-
+proaches typically predict a continuous spectrum from struc-
+ture and then match candidates in the predicted spectral space.
+On our 2D-crystal benchmark, Raman-matching reward is
+weakly localized in structure space: high-reward candidates
+are sparse, and the most structurally similar candidates per-
+form only slightly above the dataset-wide baseline. This mo-
+tivates preserving a global cross-modal retrieval prior. We
+introduce SPADE, a unified framework that combines multi-
+positive structure–Raman retrieval, learned query-level val-
+uation, reference-guided candidate reranking, and coverage-
+guided shared-cache acquisition. SPADE retrieves a valid Ra-
+man match within the top 10 for 49% of answerable held-
+out queries, compared with 31.7% for the strongest adapted
+contrastive baseline. Under query-conditioned discovery, its
+learned allocator improves the number of resolved queries by
+up to 3.3× over round-robin allocation. Under reusable spec-
+trum acquisition, predicted-count greedy improves shared-
+cache discovery by 23.2% over random selection at a tight
+budget and outperforms all evaluated deployable acquisition
+baselines. Overall, SPADE unifies direct Raman-conditioned
+retrieval, adaptive verification, and reusable spectrum acqui-
+sition across many queries.
+Code —
+https://github.com/Xiangwen-Wang/Raman_project
+1
+Introduction
+Raman spectroscopy provides a fast, broadly accessible, and
+widely deployed vibrational fingerprint of a material (Or-
+lando et al. 2021). Each crystalline compound produces a
+characteristic set of Raman-active peaks, enabling known
+phases and polymorphs to be identified by matching an ac-
+quired spectrum against reference spectra (Bedoya-Martínez
+et al. 2017; Bhattacharya et al. 2022). This motivates the
+inverse problem of retrieving crystal structures that realize a
+target Raman fingerprint, effectively turning a benchtop Ra-
+man spectrometer into a search engine over materials space.
+The two modalities are highly asymmetric in acquisition cost:
+crystal structures are available at scale through existing ex-
+perimental and computational databases and can be further
+∗Corresponding author.
+generated computationally (Kirklin et al. 2015; Haastrup
+et al. 2018; Wei et al. 2026), whereas obtaining their corre-
+sponding Raman responses generally requires measurements
+on synthesized samples or computationally demanding first-
+principles calculations (Bagheri and Komsa 2023; Wang,
+Clegg, and Di Tommaso 2022).
+Learning the mapping from crystal structures to spec-
+troscopic responses has predominantly been formulated
+as a forward-prediction problem. Similar forward-learning
+paradigms have been adopted for electronic densities of
+states, X-ray absorption spectra, mass spectra, NMR spec-
+tra, and other spectroscopic observables, using graph neu-
+ral networks, transformers, vision transformers, and related
+structure-aware encoders (Mishchenko et al. 2026; Hsu et al.
+2026; Zhan et al. 2025; Hung et al. 2024). Despite architec-
+tural differences, prediction-based candidate matching relies
+on learned structure representations that preserve ranking-
+relevant spectral relationships. Such transfer is most plausible
+when target properties are governed by recurring structural
+motifs (Wang et al. 2026).
+Crystalline Raman spectroscopy presents a different physi-
+cal setting. It is a standard result of lattice dynamics that first-
+order Raman peaks arise from symmetry-allowed phonon
+normal modes determined by the mass-weighted dynami-
+cal matrix (Loudon 1964; Baroni et al. 2001). These modes
+are collective excitations of the periodic lattice and depend
+jointly on atomic masses, interatomic force constants, crystal
+symmetry, and lattice organization (Rousseau, Bauman, and
+Porto 1981). Unlike molecular spectra dominated by local-
+ized functional-group vibrations, crystalline Raman spectra
+need not admit a stable decomposition into transferable lo-
+cal structural contributions, although identifiable near-local
+modes occur in some crystals. Small structural or symmetry
+changes may shift, split, mix, activate, suppress, or reorder
+multiple modes (Angel et al. 2019). Consequently, structural
+similarity does not imply similar Raman peak patterns.
+Motivated by this physical picture, we examine reward
+transfer in our two-dimensional crystal discovery task and
+observe limited transfer among candidates with similar em-
+beddings. High-agreement candidates are sparse, while can-
+didates with similar embeddings typically receive rewards
+close to the pool base rate. The resulting reward field is
+therefore spike-like in the evaluated candidate representation
+spaces, limiting the target-directed information provided by
+arXiv:2612.15010v1  [cond-mat.mtrl-sci]  9 Dec 2026
+
+
+low-reward observations before a strong match or informa-
+tive near-miss is found. This reward geometry changes both
+the learning objective and the discovery strategy. Rather than
+treating candidate discovery as full-spectrum reconstruction
+followed by matching, we learn global query–candidate rank-
+ings from limited Raman supervision and allocate a finite
+verification budget across unresolved queries. This diagno-
+sis motivates preserving a strong cross-modal retrieval prior
+while placing adaptivity in query-level budget allocation and
+informative reference-guided candidate targeting.
+We introduce SPADE (Spike-Aware Discovery), a sequen-
+tial framework for exploring large crystal libraries to identify
+candidates with target Raman fingerprints under limited DFT
+evaluation budgets. Our contributions are:
+• Cross-modal Raman–structure retrieval. We formu-
+late Raman-guided crystal discovery as direct retrieval
+and develop a multi-positive retriever that ranks multiple
+structures matching the same target peak pattern.
+• Reward-geometry diagnosis for 2D crystal materials.
+We show that Raman-matching reward transfers weakly
+among structurally similar candidates, motivating global
+retrieval over local exploration.
+• Cost-aware budgeted discovery. We distinguish query-
+conditioned verification from reusable spectrum acquisi-
+tion and formulate them as query allocation and comple-
+mentary coverage problems, respectively.
+• Deployable policies for both cost regimes. SPADE com-
+bines learned budget allocation and reference-guided tar-
+geting for query-conditioned verification with predicted-
+count greedy for reusable multi-query acquisition.
+2
+Related Work
+Structure-to-spectrum prediction.
+In molecular systems,
+traceable Raman signatures from characteristic functional
+groups have motivated direct structure-to-spectrum mod-
+els, including Transformer–GNN translation between spec-
+tra and SMILES (Hu et al. 2025) and fingerprint-augmented
+GINE regression with auxiliary peak-count prediction (Sor-
+rentino et al. 2026). Direct crystal-to-Raman learning re-
+mains limited. Abel et al. discretized Raman spectra over
+50–1000 cm−1 into 200 bins and used ALIGNN for bin-wise
+spectral regression (Abel et al. 2026). Other learning-based
+studies have primarily targeted phonon spectra (Nguyen et al.
+2022) or accelerated Raman simulations through learned in-
+teratomic potentials and polarizabilities (Lazzaroni, Sharma,
+and Rossi 2026).
+Inverse
+spectroscopy.
+Learning-based
+inverse
+spec-
+troscopy has been explored through spectral classification
+for crystal phase identification (Bhattacharya et al. 2022),
+direct molecular structure prediction from infrared spectra
+(Alberts, Laino, and Vaucher 2024), and cross-modal re-
+trieval that aligns vibrational spectra with molecular struc-
+tures (Rocabert-Oriols et al. 2025). SPADE instead targets
+multi-positive retrieval of Raman-compatible crystals under
+limited verification budgets.
+Budgeted search and materials discovery.
+Prior work has
+formulated materials discovery as sequential selection under
+limited experimental or computational budgets (Lookman
+et al. 2019). Oftelie et al. combined Gaussian process (GP)
+surrogates with expected improvement to identify optimal
+layered heterostructures (Bassman Oftelie et al. 2018). Jiang
+et al. developed a nonmyopic active-search method that max-
+imizes positive discoveries under a fixed labeling budget
+(Jiang et al. 2017). Chitturi et al. encoded complex mate-
+rials targets as user-defined algorithms and used sequential
+acquisition to find satisfying candidates (Chitturi et al. 2024).
+3
+Method: Spike-Aware Discovery (SPADE)
+3.1
+Preliminaries
+Task.
+Given a library L = {Gc} of candidate crystal struc-
+tures and a Raman query Pq = {ν1, . . . , νn}, we seek can-
+didates whose acquired peak sets Pc match the query.
+We focus on peak alignment because peak positions are
+more stable across measurement and computational pro-
+tocols than intensities, which depend strongly on polar-
+ization, excitation wavelength, crystal orientation, geome-
+try, and simulation settings (Rousseau, Bauman, and Porto
+1981). Comparisons with full-spectrum matching and peak-
+extraction settings are given in Appendix A.
+Task A (Retrieval). Given a Raman query, rank candidates
+in a structure library so that valid peak matches appear as
+early as possible.
+Task B (Budgeted Discovery). Given a budget, the goal
+is to maximize the number of resolved queries. B1 con-
+siders query-conditioned search, where each evaluation ad-
+vances one query-conditioned search trajectory. When mul-
+tiple such searches are considered jointly, the budget must
+also be allocated across unresolved queries. B2 extends this
+setting to reusable spectrum acquisition, where each com-
+puted candidate spectrum is cached and evaluated against all
+queries, turning candidate selection into a complementary
+cross-query coverage problem.
+Metrics.
+Peak agreement is a one-to-one soft peak-F1
+score. Query and candidate peaks are greedily matched
+nearest-first within a frequency-dependent tolerance δ(ν),
+and each pair (i, j) contributes a Gaussian soft weight
+wij = exp
+(︂
+−(νi−νj)2
+2σ(νi)2
+)︂
+1
+[︁
+|νi −νj| ≤δ(νi)
+]︁
+.
+Let W be the sum of wij over all matched peak pairs. We
+define precision as W/|Pc|, recall as W/|Pq|, and softF1
+as their harmonic mean. A candidate is a valid match when
+softF1 ≥τ, with τ = 0.5. Task A is evaluated using hit@k,
+MRR, nDCG@10, and mAP over answerable queries. Task B
+is evaluated by the number of queries resolved within a given
+budget. Under B1, resolution is determined from the query-
+conditioned evaluated set DB(q); under B2, it is determined
+from the shared set SB of acquired candidate spectra. Full
+metric definitions are provided in Appendix A.
+3.2
+Reward Geometry and Design Implications
+We define the reward geometry that motivates SPADE’s de-
+sign and analyze a limiting case in which local surrogate
+propagation provides little target-directed information.
+
+
+Stage1: Spike-Aware Cross-Modal Retrieval
+Stage2: Budget-Aware Sequential Discovery
+Raman Query 𝑃!
+Peak
+Encoder
+𝐸!
+…
+z!
+…
+z"
+($)
+2D Crystal 𝐺"
+Crystal
+Encoder
+ℎ$
+vibrational 
+descriptor
+ℎ&
+𝑆!(𝑞, 𝑐)
+Retrieval Prior 𝜋!
+𝑆!=
+𝑆!=
+𝑆!=
+…
+Query State
+𝑥!'
+HistGBM 
+Value Model
+𝑉(
+𝑞'
+∗
+Ref-Guided 
+Targeting
+𝐴(𝑐|𝑞'
+∗, 𝐵', 𝐻')
+𝑐'
+∗
+Measured spectra store
+DFT 
+Evaluation
+Multi-Positive 
+InfoNCE
+Match Discovery
+1.0
+0.0
+1.0
+0.0
+1.0
+0.0
+1.0
+0.0
+1.0
+0
+1,000
+MgPSe3
+HfBr2
+VSe2
+ScBr2
+0.0
+Sr(SnAs)2
+Candidate 
+Features
+𝑧"2
+Coverage 
+Predictor
+𝑚4(𝑐)
+Predicted – Count 
+Greedy
+𝑐'
+∗
+B1: Query-conditioned
+B2: Shared-cache
+z"
+(&)
+…
+Concat
++
+L2 norm
+…
+𝑧"2
+revealed
+Figure 1: SPADE framework. Stage 1 performs cross-modal retrieval, while Stage 2 supports query-conditioned allocation and
+shared-spectrum acquisition under limited budgets.
+Local reward-transfer diagnostics.
+For query q, let
+rq(c) = softF1(Pq, Pc).
+For this diagnostic, the query source is retained as a self-
+match rq(q) = 1, and Sq
+k(c) denotes the k candidates with
+the highest cosine similarity to c, excluding c itself and the
+query source q. We define
+βq =
+1
+|Sq
+k(q)|
+∑︂
+c∈Sq
+k(q)
+rq(c),
+ρ = Corrq,c
+⎛
+⎝rq(c),
+1
+|Sq
+k(c)|
+∑︂
+c′∈Sq
+k(c)
+rq(c′)
+⎞
+⎠.
+We describe a query–candidate pool as spike-like when,
+for a typical query q,
+rq(q) = 1 ≫βq,
+and high reward is concentrated on few candidates and only
+weakly shared among candidates with high representation
+similarity.
+Implications for adaptive acquisition.
+Appendix B ana-
+lyzes an idealized isolated-spike limit in which all pre-hit
+rewards are equal after centering. The posterior mean of a
+local GP surrogate remains uninformative before a positive is
+observed, and both expected improvement and UCB reduce
+to variance-driven, geometry-only exploration. This analysis
+is an explanatory limiting case. In particular, low empiri-
+cal locality motivates but does not imply the ideal spike
+assumption, and the measured reward field retains nonzero
+background variation. We therefore evaluate the qualitative
+prediction directly on both a prospectively computed DFT
+calibration pool and a held-out labelled pool. The resulting
+evidence motivates preserving the global retrieval prior until
+an informative match or near-miss is observed.
+SPADE uses the decision sequence
+sθ(q, c)
+⏞⏟⏟⏞
+cross-modal retrieval
+→
+Vψ(xt
+q)
+⏞⏟⏟⏞
+query valuation
+→A(c | q, Bt(q))
+⏞
+⏟⏟
+⏞
+candidate targeting
+Under shared-spectrum acquisition, candidate features in-
+stead support greedy selection by predicted cross-query cov-
+erage.
+3.3
+Stage 1: Cross-Modal Retrieval
+Stage 1 learns a compatibility score sθ(q, c) between a Ra-
+man peak query and a candidate crystal.
+Encoders and retrieval score.
+The peak encoder maps
+Pq to vq = Eq(Pq) using the warped-axis Gaussian repre-
+sentation described in Appendix A. Each candidate has a
+frozen self-supervised structural embedding hs(Gc) from an
+ALIGNN encoder (Choudhary and DeCost 2021) and a de-
+terministic structure-derived vibrational descriptor hp(Gc).
+The descriptor captures bond stiffness, mass scales, coordi-
+nation, symmetry, and mode-count information using only
+crystal structure and elemental attributes. Separate normal-
+ized projection heads give
+z(v)
+q
+=
+f (v)
+q
+(vq)
+∥f (v)
+q
+(vq)∥2
+,
+z(v)
+c
+=
+f (v)
+c
+(hv(Gc))
+∥f (v)
+c
+(hv(Gc))∥2
+,
+for v ∈{s, p}. The retrieval score is
+sθ(q, c) = z(s)⊤
+q
+z(s)
+c
++ z(p)⊤
+q
+z(p)
+c .
+Fusing the two views at the feature level instead, through
+a single candidate head, is evaluated as an ablation in Ap-
+pendix E. For all downstream candidate-space operations,
+we use the fixed concatenated candidate representation
+˜zc =
+[︂
+z(s)
+c ; z(p)
+c
+]︂⃦⃦
+[︂
+z(s)
+c ; z(p)
+c
+]︂⃦⃦
+2
+,
+whose cosine κ(˜zc, ˜zc′) equals the mean of the two view-
+wise cosines. At inference, candidates are ranked according
+to
+πq = argsortc∈L
+[︁
+−sθ(q, c)
+]︁
+.
+Multi-positive supervision.
+Multiple crystals may realize
+the same target peak pattern. We define the positive set of
+query q as
+Pq = {c : softF1(Pq, Pc) ≥τ} .
+During training, the query source is retained as a self-
+positive. With row-normalized targets
+¯Pqc =
+1[c ∈Pq]
+max
+(︁
+1, ∑︁
+c′∈C 1[c′ ∈Pq]
+)︁
+
+
+for the row-normalized target distribution over a batch of
+queries Q and candidates C, the retrieval objective is the
+soft-target cross-entropy
+Lretrieval = −1
+|Q|
+∑︂
+q∈Q
+∑︂
+c∈C
+¯Pqc log
+exp(sθ(q, c)/τNCE)
+∑︁
+c′∈C exp(sθ(q, c′)/τNCE),
+which spreads the target mass evenly over the positives of
+each query rather than merging them into a single aggregated
+positive. The deployed objective uses the query-to-candidate
+direction only.
+3.4
+Stage 2: Budgeted Discovery
+B1:
+query-conditioned
+discovery.
+Under
+query-
+conditioned discovery, the budget limits the total number of
+query–candidate evaluations,
+max
+π:∑︁
+q |DB(q)|≤B
+∑︂
+q∈Q
+1
+[︃
+max
+c∈DB(q) rq(c) ≥τ
+]︃
+.
+Each unresolved query is summarized by static and dynamic
+features,
+xt
+q =
+[︁
+xstatic
+q
+, xdynamic,t
+q
+]︁
+,
+where xstatic
+q
+collects the initial score curve, rank margins,
+and query features fixed at t=0, and xdynamic,t
+q
+collects the
+evaluation count, observed rewards, best near-miss, and fail-
+ure trajectory revealed during search. A gradient-boosted
+classifier predicts the probability that the next evaluation re-
+solves the query,
+Vψ(xt
+q) ≈E[∆t+1
+q
+| xt
+q],
+where ∆t+1
+q
+= 1[the next evaluation resolves q]. Reference-
+guided targeting reranks candidates using previously evalu-
+ated references Bt(q) and their revealed rewards rq(b). The
+acquisition score is
+A (c | q, Bt(q)) = pr
+[︁
+sθ(q, c)
+]︁
++ pr
+[︂∑︁
+b∈Bt(q) max
+(︁
+κ(˜zc, ˜zb), 0
+)︁
+rq(b)
+]︂
+.
+Here κ is cosine similarity in the candidate space and pr is
+percentile rank. Allocation selects
+q⋆
+t = arg max
+q∈Qt Vψ(xt
+q)
+while following the fixed Stage 1 order within each query.
+Under an equal per-query reference budget, targeting selects
+c⋆
+t = arg max
+c/∈Dt(q) A(c | q, Bt(q)).
+B2: shared-cache discovery.
+Under shared-cache acquisi-
+tion, each computed candidate spectrum is evaluated against
+all queries. The objective is therefore to select a set of can-
+didates that resolves as many queries as possible,
+max
+S⊆L, |S|≤B
+∑︂
+q∈Q
+1
+[︃
+max
+c∈S rq(c) ≥τ
+]︃
+.
+The unknown coverage count of candidate c is
+m(c) =
+∑︂
+q∈Q
+1[rq(c) ≥τ] ,
+unlabeled
+other-binary 
+nitride-binary
+pnictide-binary
+oxide-binary 
+ternary-mixed-anion
+TMD
+halide-binary
+halide-janus
+Raman shifts (cm-1)
+0-100
+100-200
+200-300
+300-400
+400-500
+500-600
+600-700
+700-800
+800-900
+900-1000
+>1000
+100
+% with peak
+20
+40
+60
+80
+1.0
+Mean Intensity
+0.8
+0.6
+0.4
+0.2
+0.0
+TMD
+halide-binary
+halide-janus
+ternary-mixed-anion
+oxide-binary 
+pnictide-binary
+nitride-binary
+other-binary 
+unlabeled
+Figure 2: Dataset analysis. Top: structural embedding of the
+deployment universe VU and Raman-labelled subset VR. Bot-
+tom: family-wise Raman-frequency distributions within VR.
+SPADE predicts it with a ridge model ˆmω(c) on the fixed can-
+didate representation ˜zc. The predictor has no offline training
+data, so the first eight acquisitions are a cold start shared by
+all count-based policies: the first candidate is drawn at ran-
+dom and the pool order is followed until eight spectra have
+been revealed. Thereafter ˆmω is refit from scratch after every
+acquisition, using only the coverage counts revealed in the
+current pool, and the policy acquires
+c⋆
+t = arg max
+c∈L\St ˆmω(c).
+Acquiring c⋆
+t reveals its Raman spectrum and hence its cov-
+erage m(c⋆
+t ) against all query peak sets. The candidate is
+added to the shared cache and selection continues until the
+budget is exhausted.
+4
+Experiments
+4.1
+Experimental Setup
+Data universe.
+The deployment universe (VU) contains
+20,075 two-dimensional crystals compiled from two pub-
+lished datasets, Computational 2D Materials Database
+(C2DB) (Gjerding et al. 2021) and 2DMatPedia (Zhou et al.
+2019). Its Raman-labelled subset VR includes 3,201 struc-
+tures with precomputed DFT spectra (Li et al. 2025). Figure 2
+summarizes the structural coverage of VR within VU and the
+Raman-frequency distributions across material families. For
+prospective diagnosis of pre-hit acquisition behaviour, we
+additionally compute Raman spectra for 100 unlabeled can-
+didates using Quantum ESPRESSO (Giannozzi et al. 2017),
+forming the calibration pool Ucal. It is used to test whether
+conclusions derived from retrospectively labelled data re-
+main visible under newly acquired DFT spectra. We corrob-
+orate the same pattern on the held-out labelled pool through
+representation robustness and acquisition comparisons.
+
+
+Retrieval method
+hit@1
+hit@5
+hit@10
+hit@20
+MRR
+nDCG@10
+mAP
+Full-spectrum regression →match
+0.029
+0.106
+0.196
+0.361
+0.087
+0.030
+0.040
+Peak-vector regression →match
+0.015
+0.106
+0.229
+0.387
+0.080
+0.031
+0.039
+TSENN-style equivariant regression
+0.012
+0.062
+0.138
+0.220
+0.059
+0.019
+0.030
+Mat2Spec-style contrastive spectrum
+0.062
+0.208
+0.317
+0.507
+0.145
+0.059
+0.063
+SPADE
+0.103
+0.314
+0.490
+0.660
+0.221
+0.104
+0.093
+Table 1: Comparison of adapted end-to-end baselines under a common evaluation protocol.
+Training and evaluation protocol.
+We remove duplicate
+C2DB and 2DMatPedia entries by crystal-structure similar-
+ity and split materials into 70%/15%/15% train, validation,
+and test subsets. The main retrieval comparison uses a single
+held-out split, while the controlled Stage 1 attribution study
+uses five independent splits. For each split seed, we redraw
+the material split and retrain the five-member Stage 1 ensem-
+ble. The validation split is used for Stage 1 checkpoint selec-
+tion and Stage 2 trajectory generation, while performance is
+evaluated on the untouched test split. Model and optimization
+details are provided in Appendix C. All methods share the
+same splits, candidate pools, peak processing, match defini-
+tion, and budgets. At test time, the query source is removed
+from its candidate pool. Task B uses a 480-material held-out
+pool with 333.8 ± 12.6 answerable queries across splits, and
+candidate spectra remain hidden until acquisition. A B1 bud-
+get unit reveals one query–candidate evaluation, whereas a
+B2 unit reveals one candidate spectrum reusable across all
+queries. B1 and B2 results are averaged over five and ten split
+seeds, respectively.
+Baselines.
+We compare against representative prediction,
+retrieval, and sequential-search baselines. The prediction
+baselines include ALIGNN-based full-spectrum regression
+and peak-vector regression, together with a TSENN-style
+E(3)-equivariant e3nn regressor using a scalar ℓ= 0 spec-
+trum readout (Hsu et al. 2026); these baselines test whether
+direct Raman prediction provides an effective basis for candi-
+date matching and whether equivariance improves over stan-
+dard graph encoders. A Mat2Spec-style contrastive retriever
+with probabilistic Gaussian embeddings and self-positive In-
+foNCE (Kong et al. 2022) tests retrieval without explicit
+spectrum reconstruction. For B1 query allocation, we com-
+pare SPADE with round-robin and static-prior allocation and
+evaluate horizons h ∈{1, 3, 5}. For pre-hit within-query ac-
+quisition, we compare the static retrieval walk with greedy,
+UCB, pure uncertainty, and random selection. We further
+compare random and prior-selected reference sets to evalu-
+ate reference-guided targeting. For shared-cache acquisition,
+we compare predicted-count greedy with random selection,
+farthest-first (k-center), pure and count-quality DPP, facility
+location, k-means medoids, uncertainty–diversity, and the
+previous redundancy-discounted rule; oracle marginal cov-
+erage provides a privileged upper reference.
+4.2
+Results and Analysis
+SPADE Outperforms Regression and Contrastive Re-
+trieval (Task A).
+Table 1 compares SPADE with adapted
+Retrieval quality — rank cutoff k
+0
+10
+20
+30
+40
+50
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+0.8
+hit@1 = 0.10
+hit@5 = 0.31
+hit@10 = 0.49
+hit@20 = 0.66
+fraction of queries with a match in top-k
+2dm-5052 · 14 true matches in pool
+#1
+cos 0.99 peak-F1 0.95
+#2
+cos 0.96 peak-F1 0.00
+#3
+cos 0.96 peak-F1 0.35
+#4
+cos 0.96 peak-F1 0.40
+#5
+cos 0.95 peak-F1 0.40
+2dm-2216 · 17 true matches in pool
+#1
+cos 1.03 peak-F1 0.68
+#2
+cos 0.99 peak-F1 0.40
+#3
+cos 0.99 peak-F1 0.46
+#4
+cos 0.98 peak-F1 0.65
+#5
+cos 0.98 peak-F1 0.54
+0
+50
+100
+150
+200
+250
+Raman Shift (cm-1)
+Figure 3: SPADE retrieval results. Left: Two representative
+queries and their top-5 candidates as peak lollipops. Right:
+cumulative hit@k over held-out queries.
+baselines in ranking Raman-matched crystals near the top of
+the candidate list. Hit@k measures whether a correct match
+appears within the top k candidates, while MRR, nDCG@10,
+and mAP assess ranking quality. The prediction-then-match
+baselines all stay in a low band (hit@10 0.196, 0.229, and
+0.138); notably, the E(3)-equivariant TSENN-style regressor
+does not outperform the simpler regressors, suggesting that
+adding equivariance alone does not resolve the gap between
+spectrum prediction and peak retrieval. The Mat2Spec-style
+contrastive retriever improves hit@10 to 0.317 and hit@20 to
+0.507. This full-system comparison is consistent with the hy-
+pothesis that direct retrieval is better aligned with candidate
+ranking than spectrum reconstruction followed by matching;
+however, because these systems also differ in candidate rep-
+resentation, we next use controlled ablations to isolate the
+contribution of the training objective and descriptor. SPADE
+performs best on every metric, reaching hit@1 of 0.103,
+hit@10 of 0.490, hit@20 of 0.660, and MRR of 0.221, plac-
+ing a valid Raman match within the top ten for nearly half of
+the answerable queries.
+Figure 3 shows that the retriever narrows the search space
+but does not always place the best match first: high em-
+bedding similarity may correspond to low peak agreement,
+and multiple valid matches can appear among the top-ranked
+candidates. This motivates evaluating retrieval with hit@k.
+Why Structure–Vibrational Retrieval Helps.
+To test
+whether local structural similarity transfers Raman-matching
+reward, we measure the rewards of the most structurally sim-
+ilar candidates of each query’s source material, excluding the
+source itself. Their mean peak-F1 is only β=0.13, close to the
+random-pair base rate of 0.12. The pooled local reward auto-
+correlation is modest, ρ=0.318, the structural prior–reward
+correlation is 0.26, and a structure-only classifier reaches
+
+
+Representation
+Retrieval AUC
+β (local F1)
+ρ (autocorr.)
+Structure
+0.54
+0.135
+0.318
+Vibrational descriptor
+—
+0.135
+0.362
+Composition / mass
+—
+0.143–0.147 0.357–0.359
+Structure + vibrational
+0.76
+0.142
+0.371
+Random / base rate
+—
+0.116–0.117
+0.262
+Table 2: Locality statistics of the Raman-matching reward
+across five structural representations.
+hit@10
+Struct.
+Vib.
+Struct.+Vib.
+(a) Fixed candidate features, varied retrieval method
+Reference kNN
+0.263
+0.367
+0.359
+Ridge →match
+0.346
+0.368
+0.372
+Contrastive (SPADE)
+0.424
+0.452
+0.454
+(b) Fixed contrastive retriever, varied objective
+Self-positive InfoNCE
+0.370
+—
+0.373
+Multi-positive (SPADE)
+0.424
+—
+0.454
+Table 3: Controlled Stage-1 attribution (hit@10), averaged
+over five held-out splits.
+ROC-AUC 0.54. These results indicate weak local reward
+transfer in structure space; the same pattern persists across the
+five candidate representations in Table 2, with rewards among
+the most similar candidates of 0.135–0.147 versus a 0.116
+base rate and autocorrelations of only 0.32–0.37. Combining
+the structural and vibrational views improves global match
+separability from 0.54 to 0.76, with the deployed combina-
+tion performing best. Table 3 separates the candidate features
+from the learning framework. With features fixed, contrastive
+retrieval improves hit@10 by 0.078–0.084 over the strongest
+simpler baseline for each feature set, and the structure-only
+contrastive retriever (0.424) already exceeds both simpler
+methods using the vibrational descriptor (≤0.372). Adding
+the vibrational view raises hit@10 to 0.454, and replacing
+standard self-positive InfoNCE with multi-positive supervi-
+sion improves it by 0.054 (structure-only) and 0.081 (dual-
+view) in all five splits. Fusion variants and higher-capacity
+encoders (Appendix E) perform comparably or worse. To-
+gether, the vibrational view improves global ranking but does
+not produce strong local reward transfer.
+The empirical results support this mechanism without as-
+suming an ideal spike-shaped reward field. On the prospec-
+tive calibration pool Ucal, the static retrieval prior reaches the
+known self-match in a median of 9.5 calls, whereas greedy
+and UCB acquisition require 24–42 calls (Table 4). The re-
+maining dependence on κ indicates that the real pool departs
+from the idealized constant-background model, while pre-
+serving the qualitative result that stronger geometry-driven
+exploration is less effective before an informative observa-
+tion is found. The same ordering appears on the 480-material
+held-out pool: the static ensemble prior achieves success@10
+of 0.488, compared with 0.480–0.415 for increasingly ex-
+ploratory UCB variants. Pure uncertainty sampling reaches
+0.082, below random search at 0.138. Low reward among
+Acquisition strategy
+Ucal
+held-out VR
+median DFT-to-hit ↓success@10 ↑
+Static ensemble prior
+9.5
+0.488
+Greedy / exploitation
+24
+—
+UCBκ=0.5
+27
+0.480
+UCBκ=1
+30
+0.468
+UCBκ=2
+42
+0.415
+Pure uncertainty sampling
+—
+0.082
+Random
+—
+0.138
+Table 4: Pre-hit acquisition performance on the prospective
+Ucal and held-out VR pools.
+#resolved@B
+B=50
+B=200
+B=500
+B=1000
+Round-robin
+4.2±2.8
+18.6±6.7 41.6±12.6 67.6±10.9
+Static prior (µ)
+2.8±1.6
+16.8±4.5 41.8±12.6 72.8±18.0
+SPADE (h=1)
+13.8±3.4 38.6±7.8 65.2±8.5 95.6±14.8
+Ratio to best baseline
+3.3×
+2.0×
+1.5×
+1.3×
+Table 5: Query-conditioned discovery on the held-out pool:
+SPADE (h=1) vs. baselines.
+the most similar candidates and weak local autocorrelation
+support retaining the global retrieval prior.
+Adaptive Feedback Improves Query-Conditioned Discov-
+ery (Task B1).
+Under a shared evaluation budget, we
+evaluate the two B1 components separately. In the alloca-
+tion experiment, evaluations are assigned across unresolved
+queries while the within-query order remains fixed to the
+Stage 1 ranking; reference-guided within-query targeting is
+then evaluated independently under an equal per-query ref-
+erence budget. On the held-out pool, the learned allocator
+resolves more queries than round-robin and static-prior al-
+location across the full budget range (Table 5). Relative to
+the stronger baseline in each split, the gain reaches 3.3× at
+B=50 and 2.0× at B=200, and remains positive at larger
+budgets: 1.5× at B=500 and 1.3× at B=1000. Equiva-
+lently, SPADE reaches a fixed discovery count using up to
+2.1× fewer verification actions, with the largest benefit under
+tight budgets. The allocator combines initial query difficulty
+with feedback revealed during search. A single-split ablation
+suggests that revealed near-miss magnitudes provide mod-
+est additional value at larger budgets. The retrieval score of
+the next candidate and the best observed near-miss are the
+most important features in the value model, while uncertainty
+and score-curve features contribute less (Fig. 4). Additional
+baselines and horizon studies are reported in Appendix D.
+Within each selected query, we test whether a fixed refer-
+ence budget is better spent on retrieval-selected or random
+candidates. With K = 5 acquired reference spectra and five
+subsequent reranked candidates, retrieval-selected references
+achieve a best surfaced soft peak-F1 of 0.518, compared with
+0.426 for random references at equal DFT cost and equal can-
+didate exposure (Table 6). The prior-only condition reaches
+0.456 while surfacing five candidates without reference DFT
+calls, and is therefore a lower-cost diagnostic. Structure-space
+
+
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+0.12
+value-model feature importance (gain)
+0
+200
+400
+600
+800
+1000
+0
+20
+40
+60
+80
+100
+same yield
+for the same yield
+SPADE allocation (h=1)
+round-robin baseline
+static-prior baseline (𝜇)
+No. matches discovered @ B
+DFT budget B (calls)
+2.1 × fewer DFT
+3.3 × more matches
+at B= = 50
+avg top-10 score
+last DFT-revealed F1
+avg top-5 score
+score-curve slope
+best near-miss F1
+next cand. score 𝜇
+next cand. 𝜎
+top1 – top2 gap
+Figure 4: Stage 2 budgeted discovery. Left: performance of
+SPADE and allocation baselines across DFT budgets. Right:
+feature importance of the query-allocation value model.
+Reference condition
+best surfaced soft peak-F1
+Prior only (5 surfaced, 0 DFT)
+0.456±0.016
+Random references (10 surfaced, 5 DFT)
+0.426±0.005
+SPADE references (10 surfaced, 5 DFT)
+0.518±0.010
+structure-space propagation
+0.512±0.012
+Table 6: Reference-guided targeting under matched reference
+budgets.
+propagation reaches a similar 0.512, indicating that informa-
+tive reference selection matters more than propagation space.
+Shared-Cache Discovery Is Driven by Predicted Cover-
+age (Task B2).
+In shared-cache acquisition, each computed
+spectrum is reused across all queries, so the central chal-
+lenge is to identify candidates with high cross-query yield.
+Under a tight budget (B = 50), random acquisition resolves
+149.2 queries, whereas coverage-agnostic diversity policies
+perform worse: farthest-first resolves 49.6, pure DPP 55.3, fa-
+cility location 117.3, and uncertainty–diversity 81.1 queries.
+These results indicate that geometric novelty is a poor proxy
+for useful Raman coverage and often selects low-yield out-
+liers. The strongest deployable policy is predicted-count
+greedy, which selects the uncomputed candidate with the
+largest predicted coverage count. It resolves 183.8 queries, a
+23.2% improvement over random acquisition. It outperforms
+the redundancy-discounted policy (170.4) in all ten splits at
+B = 50 under a paired Wilcoxon test (p = 0.002). Count-
+quality DPP reaches 170.6, indicating that most of the gain
+comes from predicted coverage magnitude. Predicted-count
+greedy uses total coverage as a proxy for marginal coverage,
+with consistent gains across pool sizes, query distributions,
+and held-out families (Appendix E).
+Cross-Family Discovery Examples.
+Figure 5 connects the
+discovery results to the chemistry-family analysis introduced
+with the dataset. One representative query is shown for each
+family, selected near the family-median DFT cost to first
+valid match. This cost varies sharply across families: 2 for
+Halide–Janus, 31 for oxides, and 104 for nitrides, where
+valid matches are sparse. SPADE also retrieves valid Raman
+matches across chemical families, highlighting the limita-
+tions of family-specific screening.
+Shared-cache policy
+#resolved@B=50
+Random candidate
+149.2
+Farthest-first / k-center
+49.6
+Pure DPP
+55.3
+Facility location
+117.3
+k-means medoids
+120.4
+Uncertainty–diversity
+81.1
+Count-quality DPP
+170.6
+Redundancy-discounted
+170.4
+Predicted-count greedy
+183.8
+Oracle marginal coverage (privileged)
+271.9
+Table 7: Shared-cache acquisition baselines at B = 50.
+Halide (binary)
+query 2dm-147
+#9 2dm-303
+F1 0.51
+#13 2dm-2855 F1 0.69
+0
+50
+100
+150
+Halide (Janus)
+query 2dm-4732
+#1 2dm-4819
+F1 0.56
+#10 2dm-5052 F1 0.52
+0
+50
+100
+150
+200
+Pnictide (binary)
+query 2dm-1168 
+#9 2dm-5247
+F1 0.61
+#73 2dm-1706 F1 0.55
+0
+50
+100
+150
+200
+Oxide (binary)
+query 2dm-2747
+#31 2dm-2210 F1 0.51
+0
+100
+200
+300
+400
+500
+600
+Ternary mixed-anion
+query 2dm-3617
+#19 2dm-1638 F1 0.67
+#55 2dm-3745 F1 0.50
+0
+100
+200
+300
+400
+Nitride (binary)
+query 2dm-2756
+#104 2dm-4248 F1 0.53
+#130 2dm-590
+F1 0.51
+0
+200
+400
+600
+800
+TMD
+query 2dm-2032
+#10 2dm-1586 F1 0.69
+#11 2dm-2521 F1 0.64
+0
+50
+100
+150
+200
+Raman Shift (cm-1)
+Figure 5: Per-family end-to-end discovery for the query clos-
+est to each family’s median DFT-to-first-match.
+5
+Conclusion
+We introduced SPADE for Raman-guided retrieval and bud-
+geted discovery of two-dimensional crystals. Motivated by
+weak local reward transfer, SPADE combines global cross-
+modal retrieval with adaptive verification, achieving hit@10
+of 49% on answerable held-out queries and improving dis-
+covery efficiency, particularly under tight budgets.
+For reusable spectrum acquisition, predicted-count greedy
+improves shared-cache discovery by 23.2% over random ac-
+quisition at B = 50, while the gap to oracle marginal cov-
+erage highlights the difficulty of predicting query-specific
+coverage. SPADE provides a route to Raman-guided crystal
+screening within existing libraries. Its yield-oriented allo-
+cation favors promising queries under tight budgets, while
+recovery of harder queries depends on library coverage and
+initial retrieval quality. These findings motivate extending
+Raman-guided screening to broader material systems.
+
+
+Acknowledgments
+This work was funded by the Royal Society University Re-
+search Fellowship URF\R1\221096 and UK Research and
+Innovation Grant [EP/X017575/1].
+References
+Abel, F. M.; Lee, J.; Campbell, C. R.; and Choudhary,
+K. 2026.
+RamanGPT: Bidirectional Mapping Between
+Crystal Structures and Raman Spectra with Graph Neu-
+ral Networks and Generative Transformers. arXiv preprint
+arXiv:2606.03764.
+Alberts, M.; Laino, T.; and Vaucher, A. C. 2024. Leveraging
+infrared spectroscopy for automated structure elucidation.
+Communications Chemistry, 7(1): 268.
+Angel, R. J.; Murri, M.; Mihailova, B.; and Alvaro, M.
+2019.
+Stress, strain and Raman shifts.
+Zeitschrift für
+Kristallographie-Crystalline Materials, 234(2): 129–140.
+Bagheri, M.; and Komsa, H.-P. 2023. High-throughput com-
+putation of Raman spectra from first principles. Scientific
+Data, 10(1): 80.
+Barclay, M. S.; Quincy, T. J.; Williams-Young, D. B.; Car-
+icato, M.; and Elles, C. G. 2017. Accurate assignments of
+excited-state resonance Raman spectra: A benchmark study
+combining experiment and theory. The Journal of Physical
+Chemistry A, 121(41): 7937–7946.
+Baroni, S.; De Gironcoli, S.; Dal Corso, A.; and Giannozzi,
+P. 2001. Phonons and related crystal properties from density-
+functional perturbation theory. Reviews of modern Physics,
+73(2): 515.
+Bassman Oftelie, L.; Rajak, P.; Kalia, R. K.; Nakano, A.;
+Sha, F.; Sun, J.; Singh, D. J.; Aykol, M.; Huck, P.; Persson,
+K.; et al. 2018. Active learning for accelerated design of
+layered materials. npj Computational Materials, 4(1): 74.
+Bedoya-Martínez, N.; Schrode, B.; Jones, A. O.; Salzillo, T.;
+Ruzié, C.; Demitri, N.; Geerts, Y. H.; Venuti, E.; Della Valle,
+R. G.; Zojer, E.; et al. 2017. DFT-assisted polymorph iden-
+tification from lattice Raman fingerprinting. The Journal of
+Physical Chemistry Letters, 8(15): 3690–3695.
+Bhattacharya, A.; Benavides, J. A.; Gerlein, L. F.; and
+Cloutier, S. G. 2022. Deep-learning framework for fully-
+automated recognition of TiO2 polymorphs based on Raman
+spectroscopy. Scientific Reports, 12(1): 21874.
+Chitturi, S. R.; Ramdas, A.; Wu, Y.; Rohr, B.; Ermon, S.;
+Dionne, J.; Jornada, F. H. d.; Dunne, M.; Tassone, C.;
+Neiswanger, W.; et al. 2024. Targeted materials discovery
+using Bayesian algorithm execution. npj Computational Ma-
+terials, 10(1): 156.
+Choudhary, K.; and DeCost, B. 2021. Atomistic line graph
+neural network for improved materials property predictions.
+npj Computational Materials, 7(1): 185.
+Fischer, S. A.; Ueltschi, T. W.; El-Khoury, P. Z.; Mifflin,
+A. L.; Hess, W. P.; Wang, H.-F.; Cramer, C. J.; and Govind,
+N. 2016. Infrared and Raman spectroscopy from ab initio
+molecular dynamics and static normal mode analysis: The C–
+H region of DMSO as a case study. The Journal of Physical
+Chemistry B, 120(8): 1429–1436.
+Giannozzi, P.; Andreussi, O.; Brumme, T.; Bunau, O.; Buon-
+giorno Nardelli, M.; Calandra, M.; Car, R.; Cavazzoni, C.;
+Ceresoli, D.; Cococcioni, M.; et al. 2017. Advanced capa-
+bilities for materials modelling with Quantum ESPRESSO.
+Journal of physics: Condensed matter, 29(46): 465901.
+Gjerding, M. N.; Taghizadeh, A.; Rasmussen, A.; Ali, S.;
+Bertoldo, F.; Deilmann, T.; Knøsgaard, N. R.; Kruse, M.;
+Larsen, A. H.; Manti, S.; et al. 2021. Recent progress of the
+computational 2D materials database (C2DB). 2D Materials,
+8(4): 044002.
+Haastrup, S.; Strange, M.; Pandey, M.; Deilmann, T.;
+Schmidt, P. S.; Hinsche, N. F.; Gjerding, M. N.; Torelli, D.;
+Larsen, P. M.; Riis-Jensen, A. C.; et al. 2018. The Compu-
+tational 2D Materials Database: high-throughput modeling
+and discovery of atomically thin crystals. 2D Materials, 5(4):
+042002.
+Hsu, T.-W.; Fang, Z.; Bansil, A.; and Yan, Q. 2026. Accurate
+prediction of tensorial spectra using equivariant graph neural
+network. Nature Communications, 17(1): 3330.
+Hu, T.; Zou, Z.; Li, B.; Zhu, T.; Gu, S.; Jiang, J.; Luo, Y.;
+and Hu, W. 2025. Deep Learning for Bidirectional Transla-
+tion between Molecular Structures and Vibrational Spectra.
+Journal of the American Chemical Society, 147(31): 27525–
+27536.
+Hung, N. T.; Okabe, R.; Chotrattanapituk, A.; and Li, M.
+2024. Universal Ensemble-Embedding Graph Neural Net-
+work for Direct Prediction of Optical Spectra from Crystal
+Structures. Advanced Materials, 36(46): 2409175.
+Jiang, S.; Malkomes, G.; Converse, G.; Shofner, A.; Moseley,
+B.; and Garnett, R. 2017. Efficient nonmyopic active search.
+In International Conference on Machine Learning, 1714–
+1723. PMLR.
+Jones, D. R.; Schonlau, M.; and Welch, W. J. 1998. Effi-
+cient global optimization of expensive black-box functions.
+Journal of Global optimization, 13(4): 455–492.
+Kirklin, S.; Saal, J. E.; Meredig, B.; Thompson, A.; Doak,
+J. W.; Aykol, M.; Rühl, S.; and Wolverton, C. 2015. The
+Open Quantum Materials Database (OQMD): assessing the
+accuracy of DFT formation energies.
+npj Computational
+Materials, 1(1): 1–15.
+Kong, S.; Ricci, F.; Guevarra, D.; Neaton, J. B.; Gomes, C. P.;
+and Gregoire, J. M. 2022. Density of states prediction for ma-
+terials discovery via contrastive learning from probabilistic
+embeddings. Nature communications, 13(1): 949.
+Lazzaroni, P.; Sharma, S.; and Rossi, M. 2026. Investigating
+anharmonicities in polarization-orientation Raman spectra
+of acene crystals with machine learning. Physical Review B,
+113(5): 054309.
+Li, G.; Gao, Y.; Xie, D.; Zhu, L.; Shi, D.; Zeng, S.; Zhan, W.;
+Chen, J.; and Shang, H. 2025. High-throughput computation
+of ab initio Raman spectra for two-dimensional materials.
+Scientific data, 12(1): 373.
+Lookman, T.; Balachandran, P. V.; Xue, D.; and Yuan, R.
+2019. Active learning in materials science with emphasis
+on adaptive sampling using uncertainties for targeted design.
+npj Computational Materials, 5(1): 21.
+
+
+Loudon, R. 1964. The Raman effect in crystals. Advances in
+Physics, 13(52): 423–482.
+Mishchenko, A.; Bhattacharya, A.; Wang, X.; Pentz, H. K.;
+Wei, Y.; and Yang, Q. 2026. Deep learning methods for
+2D material electronic properties. Digital Discovery, 5(1):
+28–63.
+Nguyen, N.; Louis, S.-Y. V.; Wei, L.; Choudhary, K.; Hu,
+M.; and Hu, J. 2022. Predicting lattice vibrational frequen-
+cies using deep graph neural networks. ACS omega, 7(30):
+26641–26649.
+Orlando, A.; Franceschini, F.; Muscas, C.; Pidkova, S.; Bar-
+toli, M.; Rovere, M.; and Tagliaferro, A. 2021. A comprehen-
+sive review on Raman spectroscopy applications. Chemosen-
+sors, 9(9): 262.
+Rocabert-Oriols, P.; Lo Conte, C.; López, N.; and Heras-
+Domingo, J. 2025.
+Multi-modal contrastive learning for
+chemical structure elucidation with VibraCLIP. Digital Dis-
+covery, 4(12): 3818–3827.
+Rousseau, D. L.; Bauman, R. P.; and Porto, S. 1981. Normal
+mode determination in crystals. Journal of Raman Spec-
+troscopy, 10(1): 253–290.
+Sorrentino, S.; Gussoni, A.; Calcagno, F.; Pasotti, G.;
+Avagliano, D.; Rivalta, I.; Garavelli, M.; and Polli, D. 2026.
+Mol2Raman: a graph neural network model for predicting
+Raman spectra from SMILES representations. Digital Dis-
+covery, 5(1): 161–176.
+Srinivas, N.; Krause, A.; Kakade, S. M.; and Seeger, M. 2009.
+Gaussian process optimization in the bandit setting: No regret
+and experimental design. arXiv preprint arXiv:0912.3995.
+Wang, X.; Clegg, S. L.; and Di Tommaso, D. 2022. Bridging
+atomistic simulations and thermodynamic hydration models
+of aqueous electrolyte solutions. The Journal of Chemical
+Physics, 156(2).
+Wang, X.; Wei, Y.; Bhattacharya, A.; Yang, Q.; and
+Mishchenko, A. 2026. Discovery of flat-band 2D materials
+via physics-informed scoring and structure-based learning.
+Science Advances, 12(28): eaea3611.
+Wei, Y.; Savochkin, I.; Mishchenko, A.; Wang, X.; and Yang,
+Q. 2026. Symmetry-aware generative design of flat-band ma-
+terials beyond known crystal-net prototypes. arXiv preprint
+arXiv:2606.15321.
+Zhan, F.; Yao, H.; Geng, Z.; Zheng, L.; Yu, C.; Han, X.;
+Song, X.; Chen, S.; and Zhao, H. 2025. A graph neural
+network-based approach to xanes data analysis. The Journal
+of Physical Chemistry A, 129(4): 874–884.
+Zhou, J.; Shen, L.; Costa, M. D.; Persson, K. A.; Ong,
+S. P.; Huck, P.; Lu, Y.; Ma, X.; Chen, Y.; Tang, H.; et al.
+2019.
+2DMatPedia, an open computational database of
+two-dimensional materials from top-down and bottom-up
+approaches. Scientific data, 6(1): 86.
+
+
+Supporting Information for SPADE: Budgeted Cross-Modal Retrieval for
+Raman-Guided Discovery of Two-Dimensional Crystals
+A
+Reward, Metrics, and Peak Processing
+This appendix gives the details of the reward, the metrics,
+and the peak pipeline that are not stated in the main text.
+A.1
+Soft Peak-F1: Tolerance and Matching
+We write rq(c) = softF1(Pq, Pc) and P+
+q
+= {c ∈Cq :
+rq(c) ≥τ} with τ = 0.5, where Cq is the evaluation pool
+with the query’s source material removed. A query is answer-
+able when P+
+q̸ = ∅; Task A ranking metrics and single-query
+success rates are computed over answerable queries.
+The matching is one-to-one and query-conditioned: the
+admissibility tolerance is set by the query peak, and the
+Gaussian scale is σ(ν) = κ δ(ν) with κ = 0.5, so κ →∞
+recovers hard 0/1 matching inside δ. The tolerance is band-
+dependent, tightest in the 100–500 cm−1 fingerprint band:
+δ(ν) =
+⎧
+⎨
+⎩
+10 cm−1,
+100 ≤ν ≤500,
+20 cm−1,
+ν < 100 or 500 < ν ≤1000,
+40 cm−1,
+ν > 1000.
+Detection discards everything below 20 cm−1, so δ covers
+the whole detected range. The default band edges and widths
+are set a priori and held fixed unless explicitly varied in the
+criterion-sensitivity experiments.
+Pairs are formed for |νi−νj| ≤δ(νi), sorted by increasing
+|νi−νj|, and accepted greedily only if neither peak is already
+matched; equal-distance ties are broken by query-peak index
+and then candidate-peak index. If either peak set is empty we
+set softF1 = 0.
+Greedy matching is not the globally optimal one-to-one
+assignment, but on all 480 × 480 held-out pairs it is indistin-
+guishable from the Hungarian optimum: Pearson r = 0.9999
+between the two soft-F1 values, 99.998% label agreement at
+τ=0.5 (4 of ≈230K pairs flip), mean F1 0.11604 vs. 0.11611,
+and hit@10 differing by 0.002. We therefore use the cheaper
+greedy matcher throughout.
+A.2
+Ranking and Discovery Metrics
+Let the candidates of Cq be sorted by decreasing score, with
+rankq(c) the position of c, and let Q be the answerable
+queries. Relevance is binary, given by membership in P+
+q .
+hit@k =
+1
+|Q|
+∑︂
+q∈Q
+1
+[︁
+∃c ∈P+
+q : rankq(c) ≤k
+]︁
+,
+MRR =
+1
+|Q|
+∑︂
+q∈Q
+1
+minc∈P+
+q rankq(c).
+With Precq@r = |{c ∈P+
+q : rankq(c) ≤r}|/r,
+AP(q) =
+1
+|P+
+q |
+∑︂
+c∈P+
+q
+Precq@ rankq(c), mAP =
+1
+|Q|
+∑︂
+q
+AP(q),
+nDCG@10(q) = 1
+Zq
+∑︂
+c∈P+
+q , rankq(c)≤10
+1
+log2
+(︁
+rankq(c) + 1
+)︁,
+Zq =
+min(10, |P+
+q |)
+∑︂
+i=1
+1
+log2(i + 1).
+For Task B we use three names consistently. DFT-to-first-
+match is the number of verifications a single-query walk
+needs to reach its first candidate with rq(c) ≥τ. success@B
+is the fraction of answerable queries whose DFT-to-first-
+match is at most B, when each query has its own budget B.
+#resolved@B is the number of answerable queries resolved
+when a shared budget B has been spent; it is the B1 and B2
+objective, and policy comparisons are reported as its ratio at
+fixed B. The two settings differ only in what one unit buys:
+under B1 one query–candidate verification, under B2 one
+distinct candidate spectrum that is thereafter visible to every
+query.
+A.3
+Peak Signal Design
+Detection.
+From a
+1 cm−1-grid spectrum
+we take
+prominence-based peaks with threshold 0.5% of the spec-
+trum range and minimum separation 5 cm−1, discard the re-
+gion below 20 cm−1, and keep up to K=12 positions ranked
+by prominence. The spectra are sparse: median ≈4 peaks
+per material, and the cap binds for ≈5% of materials.
+Multi-resolution warp.
+A monotonic piecewise-linear
+warp ν ↦→u with anchors ν = [0, 100, 500, 1000, 4000] ↦→
+u = [0, 100, 700, 1000, 1200] stretches the 100–500 cm−1
+fingerprint band and compresses the 1000–4000 region, so
+a fixed encoder width on the uniform u-grid gives high ν-
+resolution where matches are decided.
+Max-Gaussian encoder.
+Each warped peak becomes an
+equal-height Gaussian of width σu=10 (warped units) on a
+uniform 512-bin u-grid; bins are combined by max, not sum,
+so the vector encodes peak presence, and is L2-normalized.
+The width absorbs the ∼10 cm−1 cross-protocol position
+drift.
+Frequency calibration.
+The pipeline provides a linear cal-
+ibration hook ν′ = aν + b for the systematic shift between
+spectra computed under different protocols (Barclay et al.
+2017; Fischer et al. 2016). In every experiment reported here
+it is the identity (a=1, b=0), since each evaluation pool is
+internally protocol-consistent.
+A.4
+Peak Positions versus Full Spectra, and Peak
+Extraction
+Why peak positions.
+Raman mode frequencies are set by
+the zone-centre phonons of the crystal and are reproducible
+across instruments and computational protocols up to a sys-
+tematic, calibratable offset. The other attributes of a spectrum
+are much less comparable between a computed library and
+a query: relative intensities depend on the Raman tensor and
+
+
+Perturbation
+Full-profile Pearson Peak positions
+None (clean)
+1.00 / 1.00
+0.98 / 1.00
+Mode-wise intensity, moderate
+0.78 / 0.95
+0.87 / 0.97
+Mode-wise intensity, strong
+0.48 / 0.78
+0.67 / 0.85
+Extra broadening, 6 cm−1
+0.80 / 1.00
+0.88 / 0.96
+Frequency scale 0.98
+0.18 / 0.36
+0.48 / 0.90
+Frequency scale 1.02
+0.18 / 0.38
+0.52 / 0.94
+Table 8: Self-identification among 3,200 library spectra after
+perturbation (400 queries), as top-1 / top-10 accuracy.
+therefore on polarization geometry, crystal orientation, exci-
+tation wavelength, layer number, and, in DFT, on the func-
+tional and pseudopotential; harmonic DFT linewidths are set
+by a user-chosen broadening, whereas measured widths re-
+flect temperature, strain, defects, and instrument resolution.
+Intensity is therefore used only to decide which positions are
+real peaks.
+Controlled comparison with full-spectrum matching.
+This test does not use the peak-F1 labels. For 400 library ma-
+terials, each 1 cm−1 spectrum is perturbed and the perturbed
+spectrum is ranked against all 3,200 clean library spectra, ei-
+ther by full-profile Pearson correlation over 20–1500 cm−1 or
+by soft peak-F1 between peaks re-detected on the perturbed
+spectrum and the library peaks; ties are assigned their average
+rank. Table 8 reports how often the material’s own spectrum
+is ranked first (top-1) or within the top ten (top-10). Mode-
+wise intensity changes multiply the spectrum by a log-normal
+field correlated over ≈10 cm−1 with standard deviation 0.6
+(moderate) or 1.0 (strong); broadening applies an additional
+Gaussian of width 6 cm−1; the frequency offset rescales the
+frequency axis by 0.98 or 1.02. Full-profile similarity is es-
+pecially sensitive to small frequency offsets, because narrow
+bands stop overlapping after a 2% shift, whereas a tolerance-
+based peak match absorbs it. The peak-based route relies on a
+noise-adaptive peak detector, with the prominence threshold
+set relative to the estimated noise level of the spectrum; in
+this test the query peaks are re-detected in this way.
+Peak-extraction parameters.
+Table 9 varies the query-
+side peak detector while keeping the clean DFT match labels
+fixed (five held-out split seeds, standard retriever). Hit@10
+changes by at most 0.026 over a twenty-fold range of the
+prominence threshold and is essentially unchanged by the
+minimum peak separation; the peak budget K is varied in
+Appendix E.1. Adding relative peak heights to the query en-
+coding, with each Gaussian weighted by the square root of
+the relative height and the model retrained, gives no consis-
+tent gain: hit@10 is 0.432 versus 0.454 for positions only on
+clean spectra, and 0.374 versus 0.364 on spectra degraded
+by noise, intensity variation, and a fluorescence-like back-
+ground.
+A.5
+Robustness to Spectral Perturbations
+Appendix A.4 compares spectral representations; here we
+test how the deployed SPADE retriever behaves when its
+query spectra are perturbed. Only the query is perturbed, and
+Peak-detection setting
+hit@10
+Prominence 0.1% / 0.25%
+0.448 / 0.446
+Prominence 0.5% (default)
+0.454
+Prominence 1% / 2%
+0.444 / 0.428
+Min. separation 3 / 5 / 10 cm−1
+0.454 / 0.454 / 0.453
+Table 9: Retrieval sensitivity to the query-side peak detector
+(five split seeds). The default minimum separation is 5 cm−1.
+the positives remain those of the clean DFT spectra, so ev-
+ery condition measures how well SPADE recovers the same
+valid matches from a degraded query. Results are averaged
+over five held-out split seeds and three perturbation draws per
+split. Peak-level perturbations act on the extracted peak list:
+Gaussian position shifts with standard deviation σ, a global
+frequency scaling, random removal of 25% of the peaks,
+and one added spurious peak. Spectrum-level degradation
+acts on the full spectrum before peak extraction: a smooth
+log-normal intensity field (correlation length ≈100 cm−1),
+a fluorescence-like background, and white noise of 3% of
+the spectrum maximum, after which peaks are re-detected
+with the noise-adaptive detector of Appendix A.4. The com-
+bined condition applies spectrum-level degradation together
+with σ=5 cm−1 shifts, a frequency scaling drawn from
+U(0.98, 1.02), 25% peak removal, and one spurious peak
+with probability 0.5.
+Table 10 reports hit@10 and the fraction of clean hit@10
+retained. SPADE degrades gracefully: it retains 95% of its
+clean hit@10 under 5 cm−1 shifts, 86% under 10 cm−1
+shifts, 95–96% under ±3% frequency scaling, 93% with a
+quarter of the peaks missing, 91% with one spurious peak,
+and 83% under spectrum-level degradation, and it stays above
+the structure-only retriever under every condition. As a ref-
+erence for the information lost by the perturbation itself, the
+last column matches the perturbed query directly against the
+true peaks of every candidate; this is not deployable, because
+it requires all candidate spectra. At σ=15 cm−1, SPADE
+retains 82% of its clean hit@10, compared with 51.5% for
+direct matching.
+Under the combined condition, the learned alloca-
+tor of Stage 2 remains effective without retraining: at
+B=50/200/1000 it resolves 8.2/20.0/61.8 queries, against
+3.0/10.4/42.0 for round-robin and 0.6/9.6/44.0 for the
+static global prior, that is, 2.7×, 1.9×, and 1.5× the round-
+robin count.
+B
+Reward Geometry and a Stylized Spike
+Analysis
+This appendix states the neighbourhood convention behind
+the locality diagnostics of the main text and analyzes the
+stylized single-target model referenced there. The model is
+an explanatory limiting case, not a generative assumption for
+the benchmark.
+Physical motivation.
+First-order Raman frequencies are
+determined by collective phonon modes of the dynamical
+matrix, so similarity in a structural representation need not
+
+
+Query perturbation
+SPADE
+Struct. only
+Direct match
+None (clean)
+0.454 (100%)
+0.424
+1.000
+Shift σ=5 cm−1
+0.431 (95%)
+0.398
+0.907
+Shift σ=10 cm−1
+0.389 (86%)
+0.376
+0.674
+Shift σ=15 cm−1
+0.372 (82%)
+0.361
+0.515
+Scaling 0.97 / 1.03
+0.436 / 0.429 0.418 / 0.403 0.788 / 0.798
+25% peaks missing
+0.423 (93%)
+0.377
+0.927
+One spurious peak
+0.413 (91%)
+0.386
+0.993
+Spectrum-level degradation 0.377 (83%)
+0.359
+0.849
+Combined
+0.325 (72%)
+0.312
+0.599
+Table 10: Retrieval hit@10 under query perturbations (five
+split seeds, three draws each); the percentage is the fraction
+of clean SPADE hit@10 retained. Direct match uses the true
+peaks of every candidate and is an information-loss reference,
+not a deployable method.
+imply similarity of the extracted Raman peak sets (Baroni
+et al. 2001). This mechanism motivates, but does not prove,
+the empirical locality analysis below.
+B.1
+Empirical Locality Diagnostics
+The main text defines the locality statistics βq and ρ. For
+all reported results, Sq
+k(c) contains the k=5 candidates with
+the highest cosine similarity to c under the representation
+being evaluated, excluding both c and the query source q.
+The same convention is used for every representation in the
+locality comparison. The pooled correlation ρ is computed
+over all query–candidate pairs with c̸ = q.
+B.2
+Stylized Isolated-Spike Model
+Let X = {x1, . . . , xN} be the candidate pool in a metric
+space (X, d) with stationary kernel
+k(x, x′) = σ2
+f exp
+(︃
+−d(x, x′)2
+2ℓ2
+)︃
+,
+k(x, x) = σ2
+f,
+whose induced matrix on the finite pool we assume positive
+semidefinite; the nugget below then makes every conditioned
+matrix strictly positive definite. Each acquisition reveals the
+reward f at one candidate, and St = {x1, . . . , xt} is the
+acquired set after t evaluations.
+Isolated spike.
+A designated target x⋆has f(x⋆) = f⋆≥
+τ, and every other candidate sits at a background level
+f(x) = β + η(x),
+|η(x)| ≤ηmax,
+x̸ = x⋆.
+We assume β + ηmax < τ, so x⋆is the unique positive and
+every pre-hit observation is a miss; Corollary 2 drops this.
+In the centered reward h = f −β we have h(x) = η(x) off
+the target and h(x⋆) = ∆⋆:= f⋆−β > 0; the ideal spike
+is ηmax = 0. Only ∆⋆> 0 is used, so the target need not be
+a perfect match. The hitting time is T = min{t ≥1 : xt =
+x⋆}.
+Prior.
+Static search visits X in decreasing order of the prior
+π; R := Tstatic is the prior rank of x⋆, with median R = 9.5
+in our pool. We do not claim that the spike structure implies
+small R; it is a measured property of π.
+GP-BO and tie-breaking.
+We use a zero-mean GP with
+kernel k and nugget λ > 0, so KSt + λI is strictly positive
+definite. The nugget is numerical regularization, not a noise
+model: the reward is deterministic and revealed exactly. For
+expected improvement (Jones, Schonlau, and Welch 1998)
+we use the zero-offset form ξ = 0; UCB is UCBκ (Srinivas
+et al. 2009). At t = 0 all variances are equal and x1 is
+tie-broken by π, which gives BO its best case. Later ties
+are broken by a fixed rule independent of rewards and of π
+(smallest candidate index); without it the geometry order G
+below is not uniquely defined.
+B.3
+Pre-Hit Acquisition Collapse
+Proposition 1 (Pre-hit acquisition collapse) In the ideal
+spike model (ηmax = 0), condition on T > t. Then hSt = 0,
+the posterior satisfies µSt(x) = 0 for all x and
+σ2
+St(x) = σ2
+f −k(x, St) (KSt + λI)−1 k(St, x),
+and for EI with ξ = 0 and for UCBκ with any κ > 0,
+xt+1 ∈arg max
+x/∈St σSt(x).
+Conditional on St, this rule depends only on the kernel ge-
+ometry {d(x, x′)}, not on further values of π, on κ, or on the
+unobserved rewards.
+Conditional on T > t every observed point is a miss, so
+hSt = 0 and µSt(x) = k(x, St)(KSt + λI)−10 = 0. For
+UCB, aUCB = µSt +κσSt = κσSt, whose maximizer is that
+of σSt. For EI the incumbent is hbest = maxx∈St h(x) = 0,
+so z = (µSt(x) −hbest)/σSt(x) = 0 and
+EI(x; St) = σSt(x)
+[︁
+zΦN (z) + φN (z)
+]︁
+= σSt(x) φN (0),
+with ΦN , φN the standard normal CDF and density, which
+is strictly increasing in σSt(x). The ratio defining z is taken
+at candidates with σSt(x) > 0; a candidate whose posterior
+variance vanishes carries no improvement and is assigned
+EI = 0 by continuous extension.
+Corollary 1 (Hitting time equals geometry rank) Let
+G = (x1, g2, g3, . . .) be the full acquisition order whose first
+element is the π-initialized point and whose later elements
+follow the max-variance rule under the fixed tie-breaking
+convention. Proposition 1 applies inductively until the hit,
+so with rankG the position in this full order,
+TBO = rankG(x⋆),
+Tstatic = R.
+Corollary 2 (Multiple positives) Let X + = {x : f(x) ≥
+τ} and T = min{t : xt ∈X +}. In the ideal multi-spike
+model h(x) = 0 for every x /∈X +, so conditioning on T > t
+again gives hSt = 0 and Proposition 1 holds verbatim, with
+TBO = min
+x∈X + rankG(x).
+Departures from the ideal case.
+When ηmax > 0 the miss
+observations are no longer exactly zero in centered reward,
+and the posterior mean is bounded uniformly by Ctηmax,
+where Ct is the supremum over unobserved candidates of the
+ℓ1 norm of k(x, St)(KSt +λI)−1. The variance-driven order
+therefore persists whenever those residual mean differences
+
+
+are small relative to the relevant UCB variance gaps, and all
+else equal a larger κ reduces their relative influence. Greedy
+acquisition (κ = 0) is not rescued by exploitation: in the
+ideal case µSt ≡0 before the hit, so it is entirely tie-breaking
+dominated, and in the non-ideal case smooth interpolation
+from low-valued neighbours can assign x⋆a background-
+level posterior mean unless a positive residual η pulls it
+upward. We therefore report greedy’s measured hitting time
+rather than claiming a bound.
+B.4
+Empirical Calibration and Scope
+The stylized analysis assumes an RBF kernel, whereas the
+calibration experiment uses
+k(x, x′) = max
+(︁
+cos(zx, zx′), 0
+)︁2
+with 10−4 numerical jitter. The resulting calibration-pool
+kernel matrix is positive definite, with minimum eigenvalue
+0.052. Accordingly, Proposition 1 is used only to explain the
+qualitative pre-hit behaviour and is not claimed as an exact
+model of the empirical reward field.
+C
+Experimental and Implementation Details
+C.1
+Stage-1 Retriever
+Each epoch consists of one full-batch update, so the soft-
+max denominator contains all training candidates. During
+training, the query source is retained as a self-positive; at
+evaluation, it is removed from every candidate pool. Exact
+architecture and optimization settings are listed in Table 11.
+C.2
+Stage-2 Query-Allocation Model
+State features.
+The state (written xt
+q in the main text; we
+use ϕq here to keep x for candidates) is 12-dimensional. Six
+static score-curve features are computed once from the rank-
+ing: the top-1 score, the means of the top-3, top-5 and top-10
+scores, the top-1 minus top-2 gap, and the least-squares slope
+of the top-10 curve. Six dynamic features describe the current
+position, where d is the number of previous failed verifica-
+tions on the still-unresolved query: the depth d; the ensemble
+µ, the ensemble σ, and the number of members ranking it
+in their own top ten, all evaluated at the next unverified can-
+didate; and the two revealed-reward features, the best soft
+peak-F1 revealed so far and the F1 of the most recent veri-
+fication. Scores are used unnormalized. Here σ is ensemble
+disagreement, not a GP posterior standard deviation, and is
+unrelated to σSt of App. B. In a single split, removing the
+two revealed-reward features changed #resolved@B from
+46/74/110 to 42/73/104 at B = 200/500/1000, respec-
+tively.
+Labels and training data.
+The value model is a binary
+classifier. For each query we walk its own µ-ranking and emit
+one state at every depth d up to and including the depth of its
+first match, or up to Dmax = 60 for queries with no match in
+the pool, so states exist only while the query is unsolved and d
+counts exactly the failures observed so far. The myopic label
+is 1[the candidate at depth d matches]; the horizon-h label is
+1[a match occurs within the next h candidates], used for the
+h ∈{3, 5} variants. No resampling or class reweighting is
+applied.
+Component / setting
+Value
+Stage-1 cross-modal retriever
+Peak prominence budget K 12
+Query peak vector
+512-d (warped max-Gaussian)
+Candidate views
+256-d structure, 173-d vibrational
+Score fusion
+sum of the two view cosines
+Projection heads
+4 (2 candidate, 2 query)
+hidden width
+256
+output dimension
+128 per view (L2-normalized)
+InfoNCE temperature
+0.1
+Optimizer
+Adam
+learning rate
+10−3
+weight decay
+10−4
+Batch
+full training split (no mini-batching)
+Training epochs
+200
+Ensemble members
+5 (init. seeds 0–4), scores averaged
+Checkpoint selection
+arg max val hit@10
+Stage-2 DFT allocation
+Value model
+HistGBM classifier
+max depth
+4
+learning rate
+0.08
+boosting iterations
+300
+min samples per leaf
+40
+L2 regularization
+1.0
+random state
+None (unset)
+Rollout depth cap Dmax
+60
+Allocation horizon h
+1 (myopic)
+B2 coverage-count predictor
+Model
+ridge regression
+features
+cross-modal embedding + intercept
+regularization λ
+1.0
+target
+revealed coverage count m(c)
+training data
+test-time revealed spectra only
+refit schedule
+after every acquisition, from scratch
+cold-start
+ˆm ≡0 until 8 spectra revealed
+Table 11: Hyperparameter settings for SPADE.
+Leakage control and model selection.
+For each split seed,
+VR is partitioned 70/15/15 into training, validation, and test
+sets. The Stage-1 heads that produce the features are fit on the
+training split alone. Value-model states are generated from
+the validation split, so the value model never sees states
+whose retrieval scores come from queries the retriever was
+fit on, and evaluation uses only test queries. Because many
+states from one query enter training, the effective number
+of independent training units is the number of validation
+queries. The Stage-2 hyperparameters of Table 11 were fixed
+a priori, and the horizon variants h ∈{1, 3, 5} are trained
+identically.
+C.3
+DFT Reference Calculations
+Raman peaks for the 100-material VU calibration pool
+are computed with Quantum ESPRESSO (pw.x, ph.x,
+dynmat.x) using LDA norm-conserving ONCVPSP pseu-
+dopotentials. Ground states use a 60 Ry wavefunction cutoff,
+
+
+a 240 Ry charge-density cutoff, fixed occupations, and an
+SCF threshold of 10−9; Monkhorst–Pack grids come from
+a target spacing of 0.20 2π/Å, with a single k-point along
+any axis carrying a vacuum gap of at least 8 Å. Zone-centre
+(q=0) phonons and Raman activities are obtained by density-
+functional perturbation theory with tr2_ph = 10−14, in-
+cluding the electric-field response and the acoustic sum rule.
+The three acoustic modes are discarded and the remaining
+Raman-active Γ frequencies form Pc. Each structure runs on
+one 16-core HPC node.
+C.4
+Computing Infrastructure
+All training, budgeted-discovery simulation, and analysis run
+on our own workstation, Python 3.13 with PyTorch 2.13.0,
+scikit-learn 1.9.0, NumPy 2.4.6, and SciPy 1.17.1; the B2
+shared-cache simulations run in a second interpreter on the
+same machine, Python 3.11.15 with NumPy 2.4.4 and the
+same scikit-learn and SciPy versions. First-principles cal-
+culations are run on an HPC cluster, so reported budgets
+count verification actions against a fixed set of precomputed
+spectra.
+C.5
+Algorithms
+Algorithm 1: Stage-1 cross-modal retriever training
+1: Input: training set Vtrain ⊂VR (structures Gc, DFT
+spectra); temperature τNCE=0.1; threshold τ=0.5
+2: for each c ∈Vtrain do
+3:
+Pc ←prominence peaks of the spectrum; vc ←warp
++ max-Gaussian encoding of Pc (App. A.3)
+4:
+gc ←frozen structure embedding; dc ←hand-crafted
+vibrational descriptor
+5: end for
+6: positives Pqc ←1[softF1(Pq, Pc) ≥τ] (multi-positive
+graph)
+7: for epoch = 1, . . . , 200 do
+8:
+candidate views z(s)
+c =f (s)
+c
+(gc), z(p)
+c =f (p)
+c
+(dc); query
+projections z(s)
+q =f (s)
+q (vq), z(p)
+q =f (p)
+q
+(vq) (all L2-
+normalized)
+9:
+logits Lqc=
+(︁
+z(s)
+q ·z(s)
+c
++z(p)
+q ·z(p)
+c
+)︁
+/τNCE; targets ¯Prow
+(row-normalized threshold positives; the self-positive
+diagonal is retained)
+10:
+L= −
+1
+|Q|
+∑︁
+q
+∑︁
+c ¯Prow
+qc
+log softmaxc(Lqc) (multi-
+positive soft-target InfoNCE, query-to-candidate)
+11:
+update the four heads jointly by Adam; every 10
+epochs evaluate val hit@10
+12: end for
+13: return the four heads at arg max val hit@10; score
+s(q, c) = cos(z(s)
+q , z(s)
+c ) + cos(z(p)
+q , z(p)
+c )
+D
+Additional Task-B Results
+D.1
+B1: Component Attribution
+Table 12 attributes the B1 gain under matched verification
+budgets, using the same five split seeds, held-out pools,
+and #resolved@B metric as the main-text allocation table.
+Algorithm 2: B1 query allocation with a fixed within-query
+retrieval order (myopic h=1)
+1: Input: queries Q, per-query candidate lists ranked by
+s(q, ·); budget B; value model Vψ (HistGBM)
+2: failure count dq ←0, best F1 bq ←0, last F1 ℓq ←0
+for all q; spent ←0
+3: while spent < B and some query has an unverified
+candidate do
+4:
+for each unresolved query q do
+5:
+ϕq ←(score-curve features, dq, next candidate’s
+µ/σ/votes, bq, ℓq)
+6:
+ˆvq ←Vψ(ϕq)
+(predicted P(next DFT call re-
+solves q))
+7:
+end for
+8:
+q⋆←arg maxq ˆvq
+9:
+c⋆←next unverified candidate of q⋆; spend one DFT
+call to reveal Pc⋆; spent ←spent +1
+10:
+r⋆←softF1(Pq⋆, Pc⋆)
+11:
+if r⋆≥τ then
+12:
+mark q⋆resolved
+13:
+else
+14:
+dq⋆←dq⋆+1;
+ℓq⋆←r⋆;
+bq⋆←max(bq⋆, r⋆)
+15:
+end if
+16: end while
+17: return resolved queries and their verified matches
+Panel (a) adds components cumulatively, starting from a
+structure-only retriever trained with standard self-positive
+InfoNCE and round-robin allocation. Under round-robin al-
+location, multi-positive supervision and the vibrational view
+raise the number of resolved queries at B=200 from 9.6 to
+11.2 and then to 18.6. Replacing round-robin with learned
+allocation further raises it to 38.6. Panel (b) holds the de-
+ployed dual-view multi-positive retriever and the within-
+query candidate order fixed and varies only the allocator;
+all of its rows come from a single run, so the allocators
+are compared on identical splits and rollouts. A failure-
+penalized priority (µ −0.02×failures) performs close to
+round-robin, whereas both learned value models are well
+ahead; a logistic-regression value model already outper-
+forms every non-learned policy, and the gradient-boosted
+value model deployed in SPADE is best at every bud-
+get. Because the value model is trained without a fixed
+random state, its results vary slightly between runs: the
+SPADE row of panel (b) (12.2/36.8/66.0/96.2) differs
+slightly from the main-text values reproduced in panel (a)
+(13.8/38.6/65.2/95.6), whereas the non-learned baselines
+are deterministic and identical to the main-text values.
+D.2
+B1: Allocation Horizon and
+Reference-Guided Targeting
+At
+B=50/200/500/1000
+the
+deployed
+myopic
+pol-
+icy (h=1) resolves 13.8/38.6/65.2/95.6 queries, versus
+11.2/33.8/57.8/88.0 for h=3 and 9.2/28.0/49.8/81.6 for
+h=5. The myopic policy is best at every budget, consistent
+with longer horizons compounding value-estimation error
+without compensating information when pre-hit feedback is
+
+
+#resolved@B
+50
+200
+500 1000
+(a) Cumulative pipeline
+Struct., self-pos. + RR
+1.0
+9.6
+26.2 48.0
++ multi-positive
+1.8
+11.2 28.8 52.2
++ vibrational view
+4.2
+18.6 41.6 67.6
++ learned allocation
+13.8 38.6 65.2 95.6
+(b) Allocator, dual-view retriever fixed
+Round-robin
+4.2
+18.6 41.6 67.6
+Static prior (µ)
+2.8
+16.8 41.8 72.8
+Failure-penalized µ
+3.8
+20.2 46.4 75.0
+Logistic-regression value
+11.4 30.2 59.2 89.6
+SPADE (HistGBM value) 12.2 36.8 66.0 96.2
+Table 12: B1 component attribution under matched budgets
+(five split seeds). RR: round-robin. The last row of (a) re-
+produces the main-text allocation table; all rows of (b) come
+from a single run.
+weak.
+For each answerable query, the reference-based conditions
+acquire K=5 references and then surface five reranked can-
+didates. The reported score is the best reward among the
+references and the reranked shortlist. Random and SPADE
+references are matched in both DFT spend and candidate ex-
+posure, making 0.518 versus 0.426 the primary comparison.
+The prior-only condition surfaces five candidates without ref-
+erence DFT and is therefore not budget-matched. Structure-
+space propagation reaches 0.512, close to the cross-modal
+result 0.518; this control does not separately identify the
+effects of reference selection and revealed reward weighting.
+D.3
+B2: Shared-Cache Baselines and Coverage
+Structure
+All B2 policies use the same 480-material pool, ten split
+seeds, soft peak-F1 threshold τ = 0.5, and #resolved@B
+metric. Random selection is averaged over 50 permutations
+per split. Policies whose trajectory depends on the first pick
+are averaged over independent random initializations per
+split: 15 for the three count-based policies and 5 for the
+diversity policies.
+Coverage predictor.
+The coverage-count predictor ˆm is
+a ridge regression on the fixed 256-dimensional cross-
+modal candidate representation, namely the concatenation
+of the 128-dimensional structure and 128-dimensional vi-
+brational shared-space projections, L2-normalized and aug-
+mented with an intercept (257 features), with regulariza-
+tion λ = 1.0. Its target is the revealed coverage count
+m(c) = #{q : softF1(Pq, Pc) ≥τ} of a candidate whose
+spectrum has been computed, which is observable at test
+time because all query spectra are known. There is no offline
+training set and no warm start: the predictor is fit only on
+test-time revealed observations, is refit from scratch on all of
+them after every acquisition, and is never combined with VR
+training data.
+Baselines.
+We compare predicted-count greedy with ran-
+dom selection, farthest-first (k-center), pure and count-
+quality DPP, facility location, k-means medoids, and
+an uncertainty–diversity policy. The diversity baselines
+operate in the same candidate embedding space, with
+similarity κ(zc, zc′) given by the cosine of the L2-
+normalized representations; count-quality DPP addition-
+ally uses predicted coverage
+ˆm(c). Farthest-first starts
+from a uniformly random candidate and then repeat-
+edly takes arg minc maxs∈St κ(zc, zs). Both DPP vari-
+ants maximize the log-determinant of the linear kernel
+K = ZZ⊤(jitter 10−6 on the diagonal) by the standard
+fast greedy MAP procedure with rank-one Cholesky up-
+dates, selecting arg maxc log d2
+c for the pure variant and
+arg maxc
+[︁
+log d2
+c + 2 log ˆm(c)
+]︁
+for the count-quality vari-
+ant, where d2
+c is the residual variance of c given St. Facility lo-
+cation greedily maximizes F(S) = ∑︁
+c′ maxs∈S κ(zc′, zs)
+over the whole candidate pool. The k-means baseline is not
+sequential: for each budget it runs k-means with k = B and
+4 restarts and acquires the nearest candidate to each centroid,
+skipping candidates already taken. The uncertainty–diversity
+score is
+aud(c | St) = 1
+2 pr[ˆσ(c)] + 1
+2 pr[max(0, 1 −¯κ3(c, St))] ,
+where ˆσ(c) is the standard deviation of ˆm(c) over five boot-
+strap refits of the ridge on the revealed observations and pr[·]
+is the percentile rank over candidates. We also include the
+previous redundancy-discounted score
+adisc(c | St) = ˆm(c) max(0, 1 −¯κ3(c, St))
+as an ablation, ¯κ3 being the mean of the three largest simi-
+larities of c to the acquired set St.
+Coverage magnitude versus identity.
+Let Rqc = 1 when
+candidate c resolves query q. Candidate features predict ag-
+gregate coverage magnitude more readily than the identities
+of the queries covered. The out-of-fold set predictor is a
+multi-output ridge (λ = 5) that maps a 24-dimensional PCA
+of the mean-centred candidate representation, with an in-
+tercept, to the candidate’s full binary coverage column R·c;
+acquisition is then greedy marginal coverage on the predicted
+columns. Predictions are strictly out of fold under a five-fold
+split of the candidates, but every fold is fit on the true cover-
+age columns of the other candidates in the same pool, so the
+procedure is reported only as a privileged offline compari-
+son and not as a deployable policy. It resolves 189.1 queries,
+whereas oracle marginal coverage using the full true matrix
+resolves 271.9.
+The gap is consistent with the high effective rank of R: its
+top 10, 40, and 80 singular components explain only 32%,
+61%, and 79% of the uncentred energy. A rank-40 recon-
+struction of the true matrix resolves 228.8 queries. Thus, ag-
+gregate yield is transferable, but query-set identity remains
+high-dimensional.
+E
+Additional Robustness Checks
+E.1
+Stage-1 Design Parameters
+Table 13 varies the two Stage-1 design parameters that could
+plausibly have been tuned in the method’s favour. The dual re-
+triever leads the structure-only model at every match thresh-
+old τ and peak budget K, and dual hit@10 varies by only
+
+
+Sensitivity setting
+(pos/query) struct hit@10 dual hit@10
+Match threshold τ=0.4
+18.5
+0.549
+0.655
+τ=0.5 (default)
+7.2
+0.411
+0.493
+τ=0.6
+3.7
+0.288
+0.362
+Peak budget K=8
+—
+0.409
+0.488
+K=12 (default)
+—
+0.411
+0.493
+K=16
+—
+0.404
+0.496
+K=20
+—
+0.386
+0.501
+Table 13: Stage-1 retrieval sensitivity on held-out VR to the
+match threshold τ and the peak budget K.
+Stage-1 retriever design
+hit@5 hit@10 hit@20
+(a) Which candidate views, and how fused?
+structure only
+0.260
+0.413
+0.546
++ vib. (score-add, q→c; deployed) 0.300
+0.457
+0.584
++ vib. (score-add, bidir)
+0.312
+0.443
+0.574
++ vib. (concat)
+0.312
+0.454
+0.584
++ vib. (concat, bidir)
+0.320
+0.458
+0.601
+(b) Can a higher-capacity vibrational encoder beat it?
+hand-crafted descriptor
+0.332
+0.464
+0.602
+per-atom source-attention
+0.306
+0.436
+0.584
++ descriptor as global token
+0.332
+0.454
+0.610
+Table 14: Stage-1 component study on the validation split
+(four seeds): (a) candidate views, fusion, and symmetric
+supervision; (b) hand-crafted versus higher-capacity vibra-
+tional encoders.
+0.013 across K=8–20. Note that τ changes the task: at τ=0.4
+there are 18.5 positives per query, which raises every hit@k,
+so the threshold rows are not comparable with each other.
+E.2
+Stage-1 Fusion and Encoder Ablations
+Table 14 complements the controlled attribution study of the
+main text (Table 3) with architecture choices for the Stage-
+1 retriever. It is a component study in which every row is
+retrained over four seeds and scored on the validation split,
+whereas the main-text retrieval tables are evaluated on held-
+out test splits, so absolute values are not directly comparable
+across them. Adding the vibrational view to the structure-
+only retriever improves hit@10 from 0.413 to 0.457 and
+hit@20 from 0.546 to 0.584. The deployed score-level fu-
+sion performs similarly to feature-level concatenation with
+symmetric supervision (0.457 vs. 0.458 hit@10), so the gain
+comes from the vibrational view rather than from the fusion
+or supervision variant. Projection-head training and end-to-
+end fine-tuning achieve similar validation ROC-AUC (0.763
+vs. 0.764), while the tested per-atom source-attention en-
+coder underperforms the hand-crafted descriptor at hit@10
+(0.436 vs. 0.464). Thus, the tested capacity increases alone
+are insufficient.
+E.3
+Capacity and Locality Robustness
+Sweeping the structure→peak retriever from 25.7K to 3.94M
+parameters improves held-out ROC-AUC by only 0.012,
+Definition
+pos/q SPADE Self-pos. Random
+Default (τ=0.5)
+6.9
+0.459
+0.373
+0.131
+τ=0.4
+16.3
+0.600
+0.511
+0.268
+τ=0.6
+3.7
+0.340
+0.293
+0.073
+Tolerance ×0.5
+2.9
+0.244
+0.212
+0.059
+Tolerance ×1.5
+12.6
+0.586
+0.482
+0.215
+κ=0.25
+2.9
+0.241
+0.214
+0.059
+κ=1.0
+16.1
+0.618
+0.520
+0.260
+Hard matching
+39.2
+0.814
+0.739
+0.496
+Table 15: Retrieval hit@10 under alternative match criteria,
+with each retriever retrained on the positives of that criterion
+(five split seeds). pos/q: mean positives per answerable query.
+and increasing the training set from 10% to 100% shows
+the same diminishing return, the final quarter contributing
+0.008. Together with Appendix E.2, where head-only train-
+ing matches end-to-end fine-tuning and a higher-capacity
+per-atom source-attention encoder does not beat the fixed
+descriptor, this indicates that the saturation near ROC-AUC
+0.76 is not explained by the tested capacity or training-set
+size. These are model-selection numbers for that sweep and
+not the same measurement as the main text’s 0.54 →0.76
+separability figures, which score candidate-level match sep-
+arability on the calibration pool.
+We also tested several locality-based reranking, graph-
+propagation, anchor-routing, and RL navigation variants. Un-
+der matched evaluation protocols none yielded a consistent
+improvement over the one-shot cross-modal retriever with-
+out additional DFT observations; their settings and results
+are in the code archive.
+E.4
+Sensitivity to the Match Criterion
+Our main experiments use the default soft peak-F1 crite-
+rion of Appendix A.1 (τ=0.5, frequency-dependent toler-
+ance δ(ν), κ=0.5). Here we change the criterion itself. For
+every definition, including the default, the positives are re-
+computed from that definition, the Stage-1 retriever is re-
+trained on them, the B1 value model is refitted on validation
+rollouts with the same labels, and all metrics are evaluated
+with the same definition. Results are averaged over five held-
+out split seeds. Because every row is retrained in this way, the
+default row (hit@10 0.459) differs slightly from the standard
+retriever (hit@10 0.454) used elsewhere in the appendix;
+comparisons should be made within each table.
+Retrieval.
+Table 15 varies the F1 threshold τ, the toler-
+ance scale, the Gaussian width κ, and hard matching, and
+compares SPADE with a retriever of identical architecture
+trained with standard self-positive InfoNCE. SPADE outper-
+forms the self-positive baseline under all eight definitions, in
+all five splits for six definitions and in three and four of five
+splits for the two strictest ones (tolerance ×0.5 and κ=0.25).
+Retrieval and budgeted discovery.
+Table 16 additionally
+evaluates both discovery settings under four criteria that
+change the treatment of frequency and of weak peaks: a
+frequency-independent tolerance of 10 or 20 cm−1 in place
+of δ(ν); removing weak peaks (relative prominence below
+
+
+Definition
+pos/q
+answerable
+hit@10 (random)
+B1@200: SPADE / RR / static
+B1@1000: SPADE / RR / static
+Default (frequency-dependent δ, κ=0.5)
+6.9
+70%
+0.459 (0.131)
+35.6 / 18.4 / 15.8
+95.0 / 65.6 / 73.2
+Flat tolerance 10 cm−1
+4.3
+64%
+0.343 (0.085)
+14.2 / 9.6 / 8.8
+55.8 / 36.8 / 41.0
+Flat tolerance 20 cm−1
+13.1
+88%
+0.619 (0.227)
+55.2 / 28.6 / 33.4
+164.8 / 132.8 / 141.6
+Weak peaks removed
+6.3
+79%
+0.332 (0.121)
+23.4 / 9.6 / 22.8
+75.4 / 45.8 / 69.4
+Weak peaks optional
+17.8
+97%
+0.568 (0.288)
+37.8 / 26.8 / 28.8
+120.8 / 118.0 / 113.2
+Table 16: Retrieval and B1 discovery under alternative match criteria (five split seeds; every row retrained on its own positives).
+B1 entries are #resolved@B for the learned allocator, round-robin (RR), and the static global prior. Predicted-count greedy
+improves over random shared-cache acquisition at B=25 by +34%, +40%, +11%, +28%, and +5% for the five rows,
+respectively, in five of five splits for each.
+B2 gain over random
+B=25 B=50 B=100
+Default (480 candidates)
++42% +26%
++8%
+Candidate pool 240
++38% +24%
++10%
+60 queries
++26% +22%
++11%
+120 queries
++39% +24%
++10%
+240 queries
++41% +25%
++9%
+Easy-only queries
++46% +28%
++9%
+Hard-only queries
++26% +23%
++22%
+TMD held out of training
++37% +26%
++10%
+Halides held out of training +35% +25%
++10%
+Table 17: Gain of predicted-count greedy over random
+shared-cache acquisition in #resolved@B under changed op-
+erating conditions (ten split seeds).
+10% of the spectrum maximum, about 40% of all peaks)
+before matching; and keeping weak peaks but not penaliz-
+ing them when unmatched. Absolute performance changes
+with the criterion, because each criterion changes the num-
+ber of positives per query and the fraction of answerable
+queries. Across all definitions, retrieval stays well above ran-
+dom screening, the learned allocator resolves more queries
+than both round-robin and the static global prior at B=200
+and B=1000, and predicted-count greedy improves over ran-
+dom shared-cache acquisition at B=25 in all five splits. Un-
+der lenient definitions most queries are answerable by many
+candidates, so shared-cache coverage saturates sooner and
+the B2 gain is concentrated at small budgets.
+E.5
+Operational Robustness of Budgeted
+Discovery
+We next vary the operating conditions of the two discov-
+ery settings while keeping the match criterion at its default.
+Except for the family-held-out experiments, the Stage-1 re-
+triever and the B1 value model are trained on the natural
+training and validation distributions and applied unchanged
+across conditions. B2 results use ten held-out split seeds and
+B1 results use five; this is the standard B2 setting, so its de-
+fault row differs from the criterion study above, which uses
+five seeds and criterion-specific retraining.
+Shared-cache acquisition (B2).
+Table 17 reports the gain
+of predicted-count greedy over random acquisition when the
+candidate pool is halved, when only a subset of queries is
+issued, when the query set contains only easy queries (at
+B1 ratio to best static B=50 B=200 B=1000
+All queries
+3.0×
+2.1×
+1.3×
+25% of queries
+1.8×
+1.4×
+1.1×
+50% of queries
+2.7×
+1.7×
+1.2×
+50% answerable
+2.6×
+2.0×
+1.4×
+90% answerable
+2.0×
+1.5×
+1.1×
+Table 18: Ratio of queries resolved by the learned allocator
+to the better of round-robin and the static global prior under
+changed query sets (five split seeds; the learned allocator
+wins in five of five splits in every cell).
+least six valid matches) or only hard queries (at most three),
+and when all materials of one chemistry family are excluded
+from retriever training and issued only as test queries. The
+gain persists under every condition at B ≤100, and holding a
+family out of training gives nearly the same gain as a retriever
+trained with that family included. Gains shrink as the budget
+approaches full coverage, where the oracle also saturates.
+The coverage predictor becomes informative after a few
+revealed spectra. In the default condition, the Spearman cor-
+relation between predicted and true coverage of the unre-
+vealed candidates is 0.46, 0.42, 0.39, and 0.41 after 10, 25,
+50, and 100 revealed spectra, and the recall of the true top-
+10% candidates among the predicted top 10% is 0.26–0.32,
+against 0.10 for random selection. When the query family is
+held out of training, the correlation is 0.31–0.36.
+Query allocation (B1).
+Table 18 compares the learned al-
+locator with the better of round-robin and the static global
+prior when only 25% or 50% of the queries are issued, and
+when the fraction of answerable queries is changed to 50%
+or 90% by subsampling answerable or unanswerable queries,
+respectively. The learned allocator wins in all five splits under
+every condition and budget shown. Its advantage is largest at
+small budgets and when many queries lack a valid match.

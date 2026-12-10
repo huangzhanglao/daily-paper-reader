@@ -1,0 +1,121 @@
+{
+  "date": "20261210",
+  "date_label": "",
+  "generated_at": "2026-12-10 08:15:47 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.12176v1",
+      "route": "202612/10/2612.12176v1-sour-scaling-synthetic-data-for-small-molecule-structure-elucidation-via-train--and-test-time-guidance",
+      "title": "SOUR: Scaling Synthetic Data for Small Molecule Structure Elucidation via Train- and Test-Time Guidance",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "利用合成数据从串联质谱解析小分子结构的机器学习框架",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    },
+    {
+      "paper_id": "2612.13505v1",
+      "route": "202612/10/2612.13505v1-open-ended-and-auditable-chemical-discovery-with-ai-agents",
+      "title": "Open-ended and auditable chemical discovery with AI agents",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "AI智能体从分析测量数据中解析分子结构",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    },
+    {
+      "paper_id": "2612.14462v1",
+      "route": "202612/10/2612.14462v1-physics-informed-fine-grained-alignment-for-structure-elucidation-in-mass-spectrometry",
+      "title": "Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "机器学习驱动的质谱结构解析，将谱峰与分子子结构对齐",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    },
+    {
+      "paper_id": "2612.10485v1",
+      "route": "202612/10/2612.10485v1-molrea-reaction-effect-augmented-molecular-representation-learning-for-property-prediction",
+      "title": "MolREA: Reaction-Effect Augmented Molecular Representation Learning for Property Prediction",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "利用一步逆合成获得候选前体以增强分子表示",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    },
+    {
+      "paper_id": "2612.10833v1",
+      "route": "202612/10/2612.10833v1-hrflownet-hierarchical-reaction-driven-gflownet-for-million-scale-building-block-libraries",
+      "title": "HRFlowNet: Hierarchical Reaction-Driven GFlowNet for Million-Scale Building-Block Libraries",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "反应驱动GFlowNet从构建块生成兼顾合成可行性的分子",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    },
+    {
+      "paper_id": "2612.12524v1",
+      "route": "202612/10/2612.12524v1-blind-spots-and-strengths-of-llms-in-predicting-chemical-reaction-conditions-and-incompatibilities",
+      "title": "Blind spots and strengths of LLMs in predicting chemical reaction conditions and incompatibilities",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "评估LLM在逆合成中的反应条件与不相容性理解",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    },
+    {
+      "paper_id": "2612.15010v1",
+      "route": "202612/10/2612.15010v1-spade-budgeted-cross-modal-retrieval-for-raman-guided-discovery-of-two-dimensional-crystals",
+      "title": "SPADE: Budgeted Cross-Modal Retrieval for Raman-Guided Discovery of Two-Dimensional Crystals",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "跨模态检索将拉曼谱映射到候选晶体结构",
+      "first_seen_at": "2026-12-10 08:15:47 UTC",
+      "updated_at": "2026-12-10 08:15:47 UTC"
+    }
+  ]
+}

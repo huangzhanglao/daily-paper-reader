@@ -1,0 +1,333 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-10T08:13:43.705705+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 3,
+    "deep_cap": 6,
+    "deep_selected": 3,
+    "quick_candidates": 4,
+    "quick_skim_target": 11,
+    "quick_selected": 4
+  },
+  "deep_dive": [
+    {
+      "id": "2612.12176v1",
+      "source": "arxiv",
+      "title": "SOUR: Scaling Synthetic Data for Small Molecule Structure Elucidation via Train- and Test-Time Guidance",
+      "abstract": "Synthetic data can reduce reliance on scarce experimental annotations but naively increasing its volume does not guarantee that it improves model performance. This is pronounced for structural elucidation from tandem mass spectra, where high-quality experimental annotation is limited and spectral simulators remain imperfect. We introduce SOUR, a framework for scaling synthetic supervision at training and/or test time by tailoring it to experimental evidence and accommodating imperfect simulations. We use forward simulation to select synthetic examples relevant to experimental spectra of interest and construct virtual refinement trajectories. In training, this supervision supports spectral encoder adaptation and teaches an autoregressive generator to interpret imperfect fingerprints and revise candidate structures. At test time, observed spectra guide query-specific adaptation, while comparisons with newly simulated spectra provide feedback for iterative correction. Our empirical study supports a general strategy for synthetic-data scaling whose benefits transfer across model architectures. On public benchmarks for mass spectrum-based structure elucidation, SOUR-full achieves state-of-the-art identification accuracy, substantially outperforming prior models. These results highlight a novel strategy for how imperfect forward simulation can find useful synthetic supervision around an unlabeled observation of interest to guide model adaptation and correction both at train and test time. SOUR code is publicly available at https://github.com/coleygroup/SOUR.",
+      "authors": [
+        "Hongxuan Liu",
+        "Mrunali Manjrekar",
+        "Runzhong Wang",
+        "Connor W. Coley"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "q-bio.QM"
+      ],
+      "published": "2026-12-07T22:48:41+00:00",
+      "link": "https://arxiv.org/pdf/2612.12176v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "ML framework for small-molecule structure elucidation from tandem mass spectra using synthetic data",
+      "llm_evidence_cn": "利用合成数据从串联质谱解析小分子结构的机器学习框架",
+      "llm_evidence": "利用合成数据从串联质谱解析小分子结构的机器学习框架",
+      "canonical_evidence": "利用合成数据从串联质谱解析小分子结构的机器学习框架",
+      "llm_tldr_en": "SOUR scales synthetic supervision for small-molecule structure elucidation from tandem mass spectra, selecting simulated examples relevant to experimental spectra and adapting spectral encoders.",
+      "llm_tldr_cn": "针对串联质谱结构解析中高质量实验标注稀缺且谱图模拟器不完美的问题，SOUR提出在训练和测试阶段扩展合成监督的框架。该方法利用正向模拟筛选与目标实验谱相关的合成样本，并构造虚拟精修轨迹来适配谱图编码器、指导模型训练。实验显示，按实验证据定制的合成数据比简单增加数据量更能提升小分子结构解析性能。该工作为质谱驱动的未知化合物结构预测提供了可扩展的数据利用与模型适配思路。",
+      "llm_tldr": "针对串联质谱结构解析中高质量实验标注稀缺且谱图模拟器不完美的问题，SOUR提出在训练和测试阶段扩展合成监督的框架。该方法利用正向模拟筛选与目标实验谱相关的合成样本，并构造虚拟精修轨迹来适配谱图编码器、指导模型训练。实验显示，按实验证据定制的合成数据比简单增加数据量更能提升小分子结构解析性能。该工作为质谱驱动的未知化合物结构预测提供了可扩展的数据利用与模型适配思路。",
+      "llm_title_zh": "SOUR：通过训练与测试时引导扩展合成数据用于小分子结构解析",
+      "llm_motivation_cn": "串联质谱结构解析受限于高质量实验标注稀缺和谱图模拟不完美，简单扩大合成数据未必提升性能。",
+      "llm_method_cn": "提出SOUR框架，用正向模拟筛选相关合成样本并构造虚拟精修轨迹，在训练和测试阶段引导谱图编码器适配。",
+      "llm_result_cn": "实验表明按实验证据定制的合成监督能提升小分子结构解析效果，优于朴素增加合成数据量。",
+      "llm_conclusion_cn": "为质谱结构解析提供可扩展的合成数据利用与训练/测试时引导方法。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "Computational methods for predicting molecular structures of new psychoactive substances from mass spectra",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.13505v1",
+      "source": "arxiv",
+      "title": "Open-ended and auditable chemical discovery with AI agents",
+      "abstract": "Chemistry is investigated using analytical techniques, which measure signals that reveal the structure and properties of molecules. Interpreting these measurements takes significant effort, and their automated analysis has been a long-standing goal. Here we introduce SpecDeck, an agentic framework for the open-ended and auditable analysis of experimental data. In SpecDeck, agents interpret measurements and record their findings in linked reports where each claim can be traced to the signals that support it. We evaluated SpecDeck using 593 unpublished raw experimental measurements from a range of analytical techniques. We first show that agents can elucidate structures from nuclear magnetic resonance (NMR) data with high accuracy. We then carry out prospective investigations guided by their findings. In one, an agent found a molecule interconverting between two tautomers and analysed 34 spectra to characterise its dynamics. In another, an agent resolved a mixture of five compounds, recognised it was reacting between measurements, and proposed a reaction network of 50 compounds, 9 of which we confirmed. Finally, an agent revised the structure of a sparsely oxygenated taxane reported in a 2017 thesis, and in doing so found that an enzyme had installed the C-7 hydroxyl group present in Taxol. To the best of our knowledge, the C-7 hydroxylation of a sparsely oxygenated taxane core has not previously been reported. With SpecDeck, analysis that once required significant time and expertise can now be carried out by agents, enabling chemists to learn more from their experiments and opening new opportunities for discovery across chemistry.",
+      "authors": [
+        "Nicholas T. Runcie",
+        "Andrew S. Hackett",
+        "Jeremy Robertson",
+        "Angela J. Russell",
+        "Charlotte M. Deane",
+        "Fergus Imrie"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-08T17:00:26+00:00",
+      "link": "https://arxiv.org/pdf/2612.13505v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "AI agents elucidate molecular structures from analytical measurements",
+      "llm_evidence_cn": "AI智能体从分析测量数据中解析分子结构",
+      "llm_evidence": "AI智能体从分析测量数据中解析分子结构",
+      "canonical_evidence": "AI智能体从分析测量数据中解析分子结构",
+      "llm_tldr_en": "SpecDeck is an agentic framework that interprets experimental analytical measurements and produces auditable, signal-traceable structure reports, achieving high-accuracy structure elucidation from NMR data and beyond.",
+      "llm_tldr_cn": "针对分析测量数据人工解读耗时的问题，作者提出SpecDeck智能体框架，让智能体解读各类分析信号并将每条结论追溯到支撑信号形成可审计报告。在593份未公开原始实验测量数据上评估，智能体能从核磁共振数据高精度解析结构并开展前瞻性验证。该工作为分析数据驱动的自动结构解析提供了可审计的通用范式。",
+      "llm_tldr": "针对分析测量数据人工解读耗时的问题，作者提出SpecDeck智能体框架，让智能体解读各类分析信号并将每条结论追溯到支撑信号形成可审计报告。在593份未公开原始实验测量数据上评估，智能体能从核磁共振数据高精度解析结构并开展前瞻性验证。该工作为分析数据驱动的自动结构解析提供了可审计的通用范式。",
+      "llm_title_zh": "用AI智能体实现开放式且可审计的化学发现",
+      "llm_motivation_cn": "分析测量数据的人工解读耗时费力，自动分析长期是目标，亟需可追溯的自动化方案。",
+      "llm_method_cn": "提出SpecDeck智能体框架，让智能体解读多种分析技术信号并记录可追溯到信号来源的关联报告。",
+      "llm_result_cn": "在593份未公开原始实验测量上评估，智能体能从核磁共振数据高精度解析分子结构。",
+      "llm_conclusion_cn": "该框架为分析数据驱动的自动结构解析提供了开放式且可审计的通用范式。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "machine learning models for predicting molecular structures from analytical data",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.14462v1",
+      "source": "arxiv",
+      "title": "Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry",
+      "abstract": "High-throughput structure elucidation via tandem mass spectrometry (MS/MS) is a prerequisite for deciphering complex biological systems. Despite the promise of contrastive learning, existing methods operate predominantly at a coarse-grained global level. This limitation engenders a fundamental granularity mismatch, where the absence of physical fragmentation guidance obscures the causal dependencies between spectral peaks and molecular substructures. To bridge this gap, we propose Physics-Informed Fine-Grained Alignment (PiFA), a unified framework that synergizes topological semantics with fragmentation logic. Specifically, PiFA explicitly disentangles associations between spectral peaks and local cleavage substructures by reconstructing Peak-Fragment Associations. To anchor this reconstruction in chemical reality, we leverage a physics-based simulator to derive explicit peak--fragment relationships and integrate them as a Physically-Grounded Inductive Bias, which softly guides attention alignment toward chemically valid dissociation and mitigates spurious correlations. Crucially, this prior is used only during training; and since we treat it as weak, corrigible supervision rather than ground truth, PiFA degrades gracefully rather than catastrophically when the prior is noisy, incomplete, or absent. Empirical results on the MassSpecGym benchmark demonstrate state-of-the-art performance, and controlled ablations confirm that the gains stem from fine-grained alignment itself rather than added supervision or model capacity. Its extension to peptide identification demonstrates its applicability across distinct molecular representations and fragmentation patterns within MS/MS.",
+      "authors": [
+        "Wentao Wei",
+        "Xichen Sun",
+        "Xinye Yang",
+        "Yu Wang",
+        "Jiahua Rao",
+        "Yuedong Yang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-09T07:01:11+00:00",
+      "link": "https://arxiv.org/pdf/2612.14462v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "machine learning for MS/MS structure elucidation linking spectral peaks to substructures",
+      "llm_evidence_cn": "机器学习驱动的质谱结构解析，将谱峰与分子子结构对齐",
+      "llm_evidence": "机器学习驱动的质谱结构解析，将谱峰与分子子结构对齐",
+      "canonical_evidence": "机器学习驱动的质谱结构解析，将谱峰与分子子结构对齐",
+      "llm_tldr_en": "PiFA is a physics-informed fine-grained alignment framework that couples topological semantics with fragmentation logic to explicitly disentangle spectral peaks from local cleavage substructures for tandem mass spectrometry structure elucidation.",
+      "llm_tldr_cn": "针对现有对比学习方法在串联质谱结构解析中仅做粗粒度全局对齐、缺乏物理碎裂指导导致谱峰与子结构因果关联模糊的问题，作者提出物理感知的细粒度对齐框架PiFA。该方法将拓扑语义与碎裂逻辑结合，通过重构显式解耦谱峰与局部裂解子结构的对应关系。实验表明其能更精准地由质谱数据推断分子结构，为高通量质谱结构解析提供了可迁移的机器学习方案。",
+      "llm_tldr": "针对现有对比学习方法在串联质谱结构解析中仅做粗粒度全局对齐、缺乏物理碎裂指导导致谱峰与子结构因果关联模糊的问题，作者提出物理感知的细粒度对齐框架PiFA。该方法将拓扑语义与碎裂逻辑结合，通过重构显式解耦谱峰与局部裂解子结构的对应关系。实验表明其能更精准地由质谱数据推断分子结构，为高通量质谱结构解析提供了可迁移的机器学习方案。",
+      "llm_title_zh": "面向质谱结构解析的物理感知细粒度对齐",
+      "llm_motivation_cn": "现有对比学习在质谱结构解析中仅做粗粒度全局对齐，缺乏物理碎裂指导。",
+      "llm_method_cn": "提出物理感知细粒度对齐框架PiFA，将拓扑语义与碎裂逻辑结合并显式解耦谱峰与局部子结构。",
+      "llm_result_cn": "该方法强化了谱峰与裂解子结构的因果关联，提升了由质谱数据推断分子结构的准确性。",
+      "llm_conclusion_cn": "为质谱驱动的结构解析提供了可迁移的机器学习方法，可服务于新精神活性物质结构鉴定。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "machine learning models for predicting molecular structures from analytical data",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2612.10485v1",
+      "source": "arxiv",
+      "title": "MolREA: Reaction-Effect Augmented Molecular Representation Learning for Property Prediction",
+      "abstract": "Molecular property predictors typically encode the final structure of a molecule. MolREA adds reaction context to this representation at prediction time. During pretraining, its reaction branch learns to predict descriptor differences in recorded reactant-product pairs. For each target molecule, one-step retrosynthesis provides candidate precursors. The final predictor combines their features and task-adapted reaction signals with the product embedding. On QM9, MolREA reduces RMSE in 58 of 60 encoder-property pairs, with a mean relative reduction of 28.8%. It ranks first by mean performance among the compared models on four of seven MoleculeNet tasks. Across all five evaluated MoleculeACE datasets, MolREA yields lower RMSE on activity-cliff molecules than the three reaction-aware baselines.",
+      "authors": [
+        "Xiaobo Jin",
+        "Bach Hoai Nguyen",
+        "Binh P. Nguyen"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-07T07:18:30+00:00",
+      "link": "https://arxiv.org/pdf/2612.10485v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "uses one-step retrosynthesis to obtain candidate precursors for molecular representation",
+      "llm_evidence_cn": "利用一步逆合成获得候选前体以增强分子表示",
+      "llm_evidence": "利用一步逆合成获得候选前体以增强分子表示",
+      "canonical_evidence": "利用一步逆合成获得候选前体以增强分子表示",
+      "llm_tldr_en": "MolREA augments molecular property prediction with reaction context by using one-step retrosynthesis to generate candidate precursors, reducing RMSE notably on QM9 and MoleculeNet benchmarks.",
+      "llm_tldr_cn": "针对分子性质预测仅编码最终结构、忽略合成反应上下文的问题，作者提出MolREA，在预训练中学习反应物到产物的描述符差异，并在预测时借助一步逆合成生成候选前体，将其特征与反应信号融入产物表示。实验在QM9多数编码器-性质组合上降低RMSE，平均相对下降28.8%，并在多个MoleculeNet与MoleculeACE数据集上表现领先。该工作展示了逆合成作为可复用组件增强分子建模的潜力。",
+      "llm_tldr": "针对分子性质预测仅编码最终结构、忽略合成反应上下文的问题，作者提出MolREA，在预训练中学习反应物到产物的描述符差异，并在预测时借助一步逆合成生成候选前体，将其特征与反应信号融入产物表示。实验在QM9多数编码器-性质组合上降低RMSE，平均相对下降28.8%，并在多个MoleculeNet与MoleculeACE数据集上表现领先。该工作展示了逆合成作为可复用组件增强分子建模的潜力。",
+      "llm_title_zh": "MolREA：面向性质预测的反应效应增强分子表示学习",
+      "llm_motivation_cn": "现有分子性质预测器只编码最终结构，忽略了分子背后的合成反应上下文信息。",
+      "llm_method_cn": "提出MolREA，预训练学习反应物-产物描述符差异，推理时用一步逆合成生成候选前体并融合其特征。",
+      "llm_result_cn": "在QM9上多数组合RMSE下降，平均相对降低28.8%，并在多个MoleculeNet与MoleculeACE任务中领先。",
+      "llm_conclusion_cn": "把逆合成得到的反应上下文纳入表示可提升性质预测，显示逆合成作为通用增强组件的价值。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "retrosynthetic analysis for designing synthetic routes of novel psychoactive substances",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.10833v1",
+      "source": "arxiv",
+      "title": "HRFlowNet: Hierarchical Reaction-Driven GFlowNet for Million-Scale Building-Block Libraries",
+      "abstract": "Deep generative models have shown considerable promise for molecular design, but the limited synthetic accessibility of generated molecules remains a major obstacle to practical application. Reaction-driven Generative Flow Networks (GFlowNets) incorporate synthesis constraints by constructing molecules through reaction templates and building blocks (BBs), yet million-scale BB libraries induce extremely large flat action spaces. We propose the Hierarchical Reaction-Driven GFlowNet (HRFlowNet), a framework for reaction-driven molecular generation over large BB libraries. HRFlowNet employs a reaction-aware hierarchical policy that factorizes action selection into reaction, role-specific cluster, and leaf decisions, enabling structured full-library BB selection without random BB subsampling during action selection. It further introduces a reaction-depth-aware reward designed to discourage unnecessarily long reaction trajectories and balance target-property optimization with retrosynthetic recoverability. HRFlowNet operates over approximately 1.5 million BBs and 71 reaction templates. Across five Uni-Dock-guided target optimization tasks under a common budget of 64,000 requested generation attempts per run, HRFlowNet achieves more favorable docking scores than RxnFlow while maintaining comparable AiZynthFinder planning success rates. These results show that hierarchical action-space factorization and reaction-depth-aware reward shaping together enable effective reaction-driven molecular generation over million-scale BB libraries.",
+      "authors": [
+        "Kai Zhao",
+        "Haiyang Yu",
+        "Renjie Wang",
+        "Guodong Wu",
+        "Xinxin Su",
+        "Jiacai Yi",
+        "JunYuan Chen",
+        "Yidong Song",
+        "Yunxiang Zhao"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-07T11:00:04+00:00",
+      "link": "https://arxiv.org/pdf/2612.10833v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Reaction-driven GFlowNet generates synthesis-aware molecules from building blocks",
+      "llm_evidence_cn": "反应驱动GFlowNet从构建块生成兼顾合成可行性的分子",
+      "llm_evidence": "反应驱动GFlowNet从构建块生成兼顾合成可行性的分子",
+      "canonical_evidence": "反应驱动GFlowNet从构建块生成兼顾合成可行性的分子",
+      "llm_tldr_en": "HRFlowNet addresses huge flat action spaces in reaction-driven GFlowNets by factorizing action selection into reaction, role-specific cluster, and leaf decisions for million-scale building-block libraries.",
+      "llm_tldr_cn": "针对反应驱动生成模型在百万级构建块库中面临巨大扁平动作空间、难以兼顾合成可行性的问题，HRFlowNet提出层次化反应驱动GFlowNet。该方法将动作选择分解为反应、角色特定簇和叶子决策，以结构化方式在大规模构建块库上生成分子。实验表明该层次策略能够有效处理大规模构建块库并提升合成可及分子的生成。该工作为合成约束下的分子设计与反应路径建模提供了可扩展框架。",
+      "llm_tldr": "针对反应驱动生成模型在百万级构建块库中面临巨大扁平动作空间、难以兼顾合成可行性的问题，HRFlowNet提出层次化反应驱动GFlowNet。该方法将动作选择分解为反应、角色特定簇和叶子决策，以结构化方式在大规模构建块库上生成分子。实验表明该层次策略能够有效处理大规模构建块库并提升合成可及分子的生成。该工作为合成约束下的分子设计与反应路径建模提供了可扩展框架。",
+      "llm_title_zh": "HRFlowNet：面向百万级构建块库的层次化反应驱动GFlowNet",
+      "llm_motivation_cn": "反应驱动GFlowNet受限于百万级构建块库带来的巨大扁平动作空间，合成可及分子生成效率低。",
+      "llm_method_cn": "HRFlowNet采用反应感知层次策略，将动作选择分解为反应、角色特定簇和叶子决策。",
+      "llm_result_cn": "该框架能在大规模构建块库上结构化地生成分子，缓解扁平动作空间带来的扩展难题。",
+      "llm_conclusion_cn": "为合成约束下的分子生成和反应路径建模提供了可扩展到百万级库的层次化方法。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "synthetic route design and pathway prediction for new psychoactive compounds",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.12524v1",
+      "source": "arxiv",
+      "title": "Blind spots and strengths of LLMs in predicting chemical reaction conditions and incompatibilities",
+      "abstract": "Chemical retrosynthesis is a powerful technique used to reach complex molecules from commercially available molecules. In the last few years, automated retrosynthesis systems have improved to the point of having shown alignment with human experts. However, these systems typically propose synthetic routes without specifying reaction conditions, leaving a gap between a route on paper and its execution in the laboratory. Using two complementary tests, we assess how well condition-proposing systems understand condition-modulated reactivity and functional-group incompatibilities. An adversarial benchmark probes whether systems recognise incompatibility traps set around functional-group context, positional relationships, and stereochemistry; frontier LLMs outperform both the naive baseline and QUARC, a state-of-the-art ML model for condition prediction. A forward-prediction (round-trip) test has been performed by trying to retrieve the product given reactants and conditions. This test has been performed both on literature extracted reactions, and on reactions distant from the patent-data distribution and shows recovery rising consistently across four regimes: permuted, absent, QUARC-predicted, and LLM-predicted conditions, with the last giving the highest recovery for every forward-prediction model and the strongest reactivity signal overall, approaching the quality of literature-reported conditions. These results suggest that most condition predictors, including specialised, patent-trained systems, still rely more on reaction-centre memorisation than on mechanistic reasoning, and motivate a shift towards condition-falsifiable benchmarks for evaluating single-step reactions proposed by retrosynthesis models.",
+      "authors": [
+        "Théo A. Neukomm",
+        "Daniel Armstrong",
+        "Leander Choudhury",
+        "Taddäus E. N. Strunden",
+        "Clément Rols",
+        "Carlo Baldassari",
+        "Maarten R. Dobbelaere",
+        "Jieping Zhu",
+        "Sandrine Gerber-Lemaire",
+        "Pascal Miéville",
+        "Philippe Schwaller"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "physics.chem-ph"
+      ],
+      "published": "2026-12-08T05:58:13+00:00",
+      "link": "https://arxiv.org/pdf/2612.12524v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "LLM assessment of reaction conditions and incompatibilities in retrosynthesis",
+      "llm_evidence_cn": "评估LLM在逆合成中的反应条件与不相容性理解",
+      "llm_evidence": "评估LLM在逆合成中的反应条件与不相容性理解",
+      "canonical_evidence": "评估LLM在逆合成中的反应条件与不相容性理解",
+      "llm_tldr_en": "The paper benchmarks how well condition-proposing systems understand condition-modulated reactivity and functional-group incompatibilities, exposing blind spots between paper routes and laboratory execution in retrosynthesis.",
+      "llm_tldr_cn": "针对自动逆合成系统仅提出路线而不指定反应条件、与实验执行存在差距的问题，作者用两项互补测试评估条件提出系统对条件调控反应性与官能团不相容性的理解。通过围绕官能团上下文、位置关系和立体化学设置的对抗性基准，揭示了系统的盲点与优势。该工作推动逆合成路线向可执行方向发展。",
+      "llm_tldr": "针对自动逆合成系统仅提出路线而不指定反应条件、与实验执行存在差距的问题，作者用两项互补测试评估条件提出系统对条件调控反应性与官能团不相容性的理解。通过围绕官能团上下文、位置关系和立体化学设置的对抗性基准，揭示了系统的盲点与优势。该工作推动逆合成路线向可执行方向发展。",
+      "llm_title_zh": "LLM在预测化学反应条件与不相容性方面的盲点与优势",
+      "llm_motivation_cn": "自动逆合成系统通常只给路线不给反应条件，纸上路线与实验室执行间存在差距。",
+      "llm_method_cn": "设计两项互补测试与对抗性基准，考察系统对条件调控反应性和官能团不相容性的判断。",
+      "llm_result_cn": "实验揭示了条件提出系统在识别不相容陷阱方面的盲点与部分优势。",
+      "llm_conclusion_cn": "研究凸显逆合成系统需更好理解反应条件，以弥合路线与实验执行间的鸿沟。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "retrosynthetic analysis for designing synthetic routes of novel psychoactive substances",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.15010v1",
+      "source": "arxiv",
+      "title": "SPADE: Budgeted Cross-Modal Retrieval for Raman-Guided Discovery of Two-Dimensional Crystals",
+      "abstract": "Raman spectra can serve as experimental queries for retrieving candidate crystal structures, but conventional approaches typically predict a continuous spectrum from structure and then match candidates in the predicted spectral space. On our 2D-crystal benchmark, Raman-matching reward is weakly localized in structure space: high-reward candidates are sparse, and the most structurally similar candidates perform only slightly above the dataset-wide baseline. This motivates preserving a global cross-modal retrieval prior. We introduce SPADE, a unified framework that combines multipositive structure-Raman retrieval, learned query-level valuation, reference-guided candidate reranking, and coverage-guided shared-cache acquisition. SPADE retrieves a valid Raman match within the top 10 for 49% of answerable held-out queries, compared with 31.7% for the strongest adapted contrastive baseline. Under query-conditioned discovery, its learned allocator improves the number of resolved queries by up to 3.3 times over round-robin allocation. Under reusable spectrum acquisition, predicted-count greedy improves shared-cache discovery by 23.2% over random selection at a tight budget and outperforms all evaluated deployable acquisition baselines. Overall, SPADE unifies direct Raman-conditioned retrieval, adaptive verification, and reusable spectrum acquisition across many queries.",
+      "authors": [
+        "Xiangwen Wang",
+        "Ziwei Wang",
+        "Ronghui Mu",
+        "Qian Yang"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci"
+      ],
+      "published": "2026-12-09T14:00:49+00:00",
+      "link": "https://arxiv.org/pdf/2612.15010v1",
+      "tags": [
+        "keyword:nps-ms-retro",
+        "query:nps-ms-retro"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Cross-modal retrieval maps Raman spectra to candidate crystal structures",
+      "llm_evidence_cn": "跨模态检索将拉曼谱映射到候选晶体结构",
+      "llm_evidence": "跨模态检索将拉曼谱映射到候选晶体结构",
+      "canonical_evidence": "跨模态检索将拉曼谱映射到候选晶体结构",
+      "llm_tldr_en": "SPADE formulates Raman-guided crystal discovery as budgeted cross-modal structure retrieval, combining multipositive retrieval, query valuation, reranking, and coverage-guided acquisition.",
+      "llm_tldr_cn": "针对传统方法先由结构预测连续拉曼谱再匹配候选、在结构空间中奖励稀疏的问题，SPADE将拉曼引导的二维晶体发现建模为预算化跨模态检索。该框架联合多正例结构-拉曼检索、查询级价值学习、参考引导重排和覆盖引导的共享缓存采集。在二维晶体基准上，SPADE利用全局跨模态检索先验提升候选发现效率。该工作为谱图驱动结构检索提供了可迁移的跨模态检索思路。",
+      "llm_tldr": "针对传统方法先由结构预测连续拉曼谱再匹配候选、在结构空间中奖励稀疏的问题，SPADE将拉曼引导的二维晶体发现建模为预算化跨模态检索。该框架联合多正例结构-拉曼检索、查询级价值学习、参考引导重排和覆盖引导的共享缓存采集。在二维晶体基准上，SPADE利用全局跨模态检索先验提升候选发现效率。该工作为谱图驱动结构检索提供了可迁移的跨模态检索思路。",
+      "llm_title_zh": "SPADE：面向二维晶体拉曼引导发现的预算化跨模态检索",
+      "llm_motivation_cn": "传统拉曼引导晶体发现依赖结构预测谱再匹配，奖励在结构空间稀疏且候选发现效率低。",
+      "llm_method_cn": "SPADE构建预算化跨模态检索框架，融合多正例结构-拉曼检索、查询价值学习、候选重排与覆盖引导采集。",
+      "llm_result_cn": "在二维晶体基准上，SPADE借助全局跨模态先验提升高奖励候选的检索与发现效率。",
+      "llm_conclusion_cn": "表明跨模态检索可作为谱图引导结构发现的有效范式，并可迁移到其他谱-结构匹配任务。",
+      "llm_tags": [
+        "query:nps-ms-retro"
+      ],
+      "matched_query_tag": "query:nps-ms-retro",
+      "matched_query_text": "machine learning models for predicting molecular structures from analytical data",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

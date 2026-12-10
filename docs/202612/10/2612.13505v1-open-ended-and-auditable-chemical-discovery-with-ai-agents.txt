@@ -1,0 +1,5177 @@
+Preprint
+Open-ended and auditable chemical discovery
+with AI agents
+Nicholas T. Runcie1, Andrew S. Hackett2, Jeremy Robertson2, Angela J. Russell2,3, Charlotte M. Deane1 & Fergus Imrie1
+1Department of Statistics, University of Oxford, Oxford, UK. 2Department of Chemistry, University of Oxford, Oxford, UK. 3Department of Pharmacology,
+University of Oxford, Oxford, UK.
+Chemistry is investigated using analytical techniques, which measure signals that reveal the structure and properties of molecules.
+Interpreting these measurements takes significant effort, and their automated analysis has been a long-standing goal. Here we
+introduce SpecDeck, an agentic framework for the open-ended and auditable analysis of experimental data. In SpecDeck, agents
+interpret measurements and record their findings in linked reports where each claim can be traced to the signals that support it.
+We evaluated SpecDeck using 593 unpublished raw experimental measurements from a range of analytical techniques. We first
+show that agents can elucidate structures from nuclear magnetic resonance (NMR) data with high accuracy. We then carry out
+prospective investigations guided by their findings. In one, an agent found a molecule interconverting between two tautomers and
+analysed 34 spectra to characterise its dynamics. In another, an agent resolved a mixture of five compounds, recognised it was
+reacting between measurements, and proposed a reaction network of 50 compounds, 9 of which we confirmed. Finally, an agent
+revised the structure of a sparsely oxygenated taxane reported in a 2017 thesis, and in doing so found that an enzyme had installed
+the C-7 hydroxyl group present in Taxol. To the best of our knowledge, the C-7 hydroxylation of a sparsely oxygenated taxane core
+has not previously been reported. With SpecDeck, analysis that once required significant time and expertise can now be carried out
+by agents, enabling chemists to learn more from their experiments and opening new opportunities for discovery across chemistry.
+5
+4
+3
+2
+¹H (ppm)
+300
+400
+500
+600
+700
+HRMS (m/z)
+reaction
+solvent
+T
+pH
+time
+workup
+NMR
+solvent
+field
+T
+LC–MS
+eluent
+structure
+key signals
+residual solvents
+by-products
+artefacts
+minor species
+exchange
+MS adducts
+information in the data
+recorded spectra
+measurement
+lab experiment
+?
+reported
+unreported
+missed
+errors
+OH
+HO
+O
+H
+H
+δ, m/z, % …
+conditions …
+report
+SpecDeck
+Scientist
+Agent
+Workspace
+audit
+analyse
+discuss
+insights
+agent analyses the raw data
+Fig. 1. SpecDeck provides agents with a framework for conducting auditable analysis of raw experimental data. SpecDeck is technique-agnostic, allowing
+data from multiple different experiments to be analysed together. The agent records its findings in a structured report where each claim is linked to the
+measurements that support it. SpecDeck includes an interactive workspace where scientists can audit the work done by the agent, discuss its findings, and
+prompt further analysis.
+Chemistry is an empirical science that investigates matter and its
+transformations. This investigation relies on analytical techniques
+such as nuclear magnetic resonance (NMR) spectroscopy and mass
+spectrometry (MS) to provide evidence about the structure and be-
+haviour of molecules in a sample. Each experiment records signals
+that a chemist interprets using chemical theory, and evidence from
+multiple experiments is combined to understand the chemistry tak-
+ing place (Fig. 1). Interpreting this information takes significant
+time and expertise, so chemists typically focus on what is most
+relevant to the question at hand, such as whether a reaction gave
+the desired product. The remaining signals reveal far more about
+the chemistry of a sample, including the byproducts of a reaction,
+the conformations of molecules, and the dynamic processes they
+undergo 1. Since this information is often not examined, much of
+this chemistry goes unnoticed, including unexpected results that
+may lead to discoveries 1,2.
+Software has been developed to assist with parts of this analysis,
+such as processing and fitting spectra3–5, searching databases of
+reference compounds 6–8, predicting chemical shifts9,10, generating
+candidate structures 11,12, and assigning molecular formulae 13. More
+1
+arXiv:2612.13505v1  [cs.AI]  8 Dec 2026
+
+
+recently, machine learning models have been developed for specific
+tasks, such as predicting molecular structures from NMR 14–16 and
+MS data 17,18, and identifying functional groups in infrared (IR)
+spectra 19. These models depend on large training datasets, which
+are either simulated 14,15 or taken from published spectra of purified
+compounds 6,7,19. Neither source reflects the spectra recorded during
+research, which often contain noise, impurities, residual solvents,
+and overlapping signals from other components 20. These methods
+have had limited success on experimental data, and autonomous
+structure elucidation remains an open problem 21,22.
+Large language models (LLMs) offer a different approach to solv-
+ing chemistry tasks, by reasoning through problems using chemical
+theory in a way analogous to how a chemist may solve them 23. It
+has been demonstrated that these models have a broad knowledge of
+chemistry 24, and they have shown promising progress on structure
+elucidation benchmarks23,25–27. In these benchmarks, the models
+are tasked to solve structures from written characterisation data or
+images of spectra rather than the raw experimental measurements
+themselves.
+Agents extend the capabilities of LLMs by equipping them with
+external tools 28,29. These agents have been used to orchestrate
+specialised chemistry software and laboratory equipment30–32, and
+in wider science to read the literature, generate hypotheses, and
+analyse data 33–36. Coding agents extend these capabilities further
+by providing LLMs with a computing environment where they can
+write and run their own code, examine the output, and revise their
+approach until a task is complete 37–39. These systems are now
+widely used in software development and are increasingly being
+used for work in other fields 40,41.
+We introduce SpecDeck, a framework that enables coding agents
+to analyse raw experimental data and record their findings in au-
+ditable reports. SpecDeck comprises skills 42 that describe what an
+analysis should deliver, a Python environment for scientific calcula-
+tions, Model Context Protocol tools43 for recording findings, and
+an interactive viewer where chemists can audit the work of agents
+and direct further analysis (Fig. 2). The framework is designed to
+be technique-agnostic, so data from different experiments can be
+analysed in the same report. SpecDeck is open source, free for
+academic and commercial use, and can be installed in the Claude
+Code 38 and ChatGPT 39 desktop apps.
+We evaluated SpecDeck using 593 raw experimental measure-
+ments that have not previously been published. Of these, 335 were
+acquired for this work, and the remaining 258 were recovered from
+earlier research projects. These include 467 NMR spectra and 62
+MS measurements, along with a smaller number of IR and UV–
+visible spectra, cyclic voltammograms, magnetic susceptibility mea-
+surements, and X-ray diffraction data. The measurements range
+from routine characterisation to specialised experiments, and were
+made on more than 100 sample preparations that include purified
+compounds, crude reaction products, reacting mixtures, and failed
+reactions. The full dataset is publicly available44.
+We show that coding agents can analyse raw experimental data in
+depth, reason across multiple specialised experiments, and pursue
+open-ended inquiry, together demonstrating a set of capabilities re-
+quired for chemical discovery. We begin by showing how SpecDeck
+makes the work of agents auditable, allowing chemists to trace each
+claim to the measurements that support it (Fig. 2). We then eval-
+uate the ability of agents to elucidate structures from raw NMR
+data using 66 samples (Fig. 3a,b). We agreed with 63 of the struc-
+tures proposed by Opus 5.545 and 58 of those proposed by Astra
+6.2 46, and in most of the remaining cases the agent had determined
+that the data were insufficient for a firm assignment and proposed
+experiments to resolve the uncertainty.
+We then present three examples of prospective investigations
+using SpecDeck. In each case, we ran additional experiments to
+verify hypotheses that were proposed by the agents during our
+evaluation. In the first, the agents found that a sample we expected
+to be a single compound was a mixture of five compounds, which we
+then confirmed by NMR and mass spectrometry (Fig. 3c–h). In the
+second, the agents found that a fused pyrazole was interconverting
+between two tautomers, which we then explored further by varying
+the concentration, temperature, and solvent (Fig. 4). In the third,
+the agents found that a mixture of five compounds was reacting
+and identified more than 50 species in the data, 9 of which we
+confirmed in control experiments (Fig. 5). In each case, the analysis
+was completed by agents in SpecDeck, and their findings guided the
+experiments that we ran.
+Finally, we present a case study in which an agent revised the
+structure of a taxane reported in a 2017 thesis47 (Fig. 6). In doing
+so, it uncovered evidence of a previously unrecognised enzymatic
+oxidation of a taxane core, installing a hydroxyl group at the C-7
+position to match that found in the anticancer drug Taxol. The thesis
+had set out to find a transformation of this kind, but the outcome
+went unrecognised for nine years until our agent re-examined the
+original data using SpecDeck. To the best of our knowledge, the
+C-7 hydroxylation of a sparsely oxygenated taxane core has not
+previously been reported 48–51.
+A further 79 case studies across a range of analytical techniques
+are provided as PDF reports in the Supplementary Information.
+These were designed by a separate agent that selected the raw data
+and wrote the prompt for each, and the resulting reports are re-
+produced without editing. The Appendix includes 27 figures se-
+lected from these case studies and structure elucidation reports,
+built directly from views captured within the interactive SpecDeck
+workspace (Appendices C–F).
+Auditable analysis with SpecDeck
+SpecDeck is a framework in which coding agents analyse exper-
+imental data and record their analyses in interactive reports that
+chemists can audit (Appendix A). Agents work directly on the data
+files produced by analytical instruments, which we refer to as raw
+data, rather than on peak lists or text descriptions derived from
+them. Given a user-specified objective, the agent writes and exe-
+cutes code to analyse these files. The agent chooses which findings
+to document in the report and records each as an observation at
+its location, such as a peak in a spectrum. The agent also records
+molecular structures for the analyte and for any other compounds
+it identifies. Observations that share an underlying physical source,
+such as the same proton seen in multiple spectra, are linked via an
+entity. An entity is then assigned to atoms within a molecule, or
+to the molecule as a whole, and any ambiguity in the assignment
+is preserved. These links allow a chemist to trace each assignment
+back to the experimental observations that support it.
+Figure 2 shows an example analysis of a pentacyclic lactone 53.
+The agent was provided with one- and two-dimensional NMR spec-
+tra and high-resolution mass spectrometry (HRMS) data, and was
+prompted to determine the structure and assign the signals. The
+agent solved the structure and recorded 221 observations, of which
+134 were assigned to the analyte and the remainder to residual
+solvents, impurities, and spectral artefacts.
+2
+
+
+Use 
+​SpecDeck to solve the structure of my molecule
+from these experimental data and assign the signals.
+¹H NMR
+¹³C NMR
+COSY
+Edited HSQC
+HMBC
+NOESY
+HRMS
+This is a norbornene-fused γ-lactone, C15H18O3; only relative
+stereochemistry can be assigned. The structure and signal
+assignments are in SpecDeck. Select an atom or signal to explore the
+evidence.
+Selected signal
+Why have you assigned this signal to H‑6a?
+HSQC places it on C‑6, and the 14.6 Hz geminal coupling pairs it with
+H‑6b. Two observations make it H‑6a: it couples to H‑5 (4.8 Hz,
+matching the ≈35° dihedral in my model, whereas H‑6b at ≈85° shows
+no coupling), and it has an NOE to H‑9b, whereas H‑6b’s NOE is to
+H3‑14.
+Write up the characterisation as a PDF.
+Here is the characterisation report.
+PDF
+Characterisation report.pdf
+PDF document
+Ask a follow-up
+¹H
+HRMS
+¹³C
+COSY
+HSQC
+HMBC
+NOESY
++3
+1.8
+1.7
+1.6
+1.5
+1.4
+1.3
+1.2
+1.1
+1
+¹H (ppm)
+O
+O
+OH
+Norbornene-fused γ-lactone
+H-6a methylene
+δ 1.314 · dd · J = 14.6, 4.8 Hz · 1H
+J(H5, H6a) = 4.8 Hz matches the ≈35° dihedral of
+the model; NOE to H-9b.
+¹H range: 1.294–1.336 ppm
+Unknown lactone
+SpecDeck
+×
++
+Fig. 2. SpecDeck workspace showing an example analysis of a pentacyclic lactone. SpecDeck is technique-agnostic and can support a range of experimental
+data. (Left) Chat interface for discussing the analysis with the agent. (Right) Interactive viewer for auditing the agent’s findings. Each marker is an
+observation recorded by the agent, including its interpretation and assignment. Selecting an observation highlights its assignment on the molecular structure,
+and selecting an atom highlights its assigned signals. Selections are added to the chat as context, allowing the chemist to ask the agent to explain or
+re-examine its findings. The conversation shown is illustrative, and the structure has been redrawn for clarity. The PDF report for this compound is provided
+in Appendix G.1.
+The chemist can inspect any observation by selecting it in the
+viewer (Fig. 2). For example, in Fig. 2, the chemist has selected an
+observation in the 1H spectrum. This opens the description recorded
+by the agent and highlights the assigned proton on the molecular
+structure. Similarly, the chemist can select an atom on the molecular
+structure to highlight its assigned signals in the spectrum. The
+selection is automatically included as context when the chemist
+next prompts the agent, for example to justify a claim, explain the
+chemistry related to an observation, or re-examine an assignment
+that appears incorrect. Further examples of navigation are shown in
+Appendix B. The chemist can also request a PDF report summarising
+the agent’s findings. The report for this example is provided in full
+with its prompt in Appendix G.1.
+Agents elucidate structures from raw data
+To assess the ability of agents to analyse NMR data, we assembled a
+dataset of 66 samples comprising 379 spectra and asked the agents
+to elucidate the structures and assign the signals (Appendix C.1).
+We tested SpecDeck using Opus 5.5 and Astra 6.2 agents running in
+sandboxes without access to web search. Each agent was prompted
+to characterise a sample and produce both a SpecDeck report and
+a PDF report. During our assessment, the agents corrected our
+understanding of the samples in seven cases; these included com-
+pounds that had been mislabelled in our inventory, mixtures we had
+expected to be a single compound, and a structure that had been
+incorrectly assigned in a previous thesis (Appendix C.2). In each
+case, we used SpecDeck to inspect the evidence behind the analysis
+and verify the agents’ conclusions.
+After correcting our expected structures in these seven cases,
+we agreed with 63 of the 66 characterisations proposed by Opus
+5.5 and 58 of those proposed by Astra 6.2. The Opus 5.5 agent
+proposed an incorrect structure for three samples: for J-052 and
+AJK-070 the agent stated that the available data could not confirm
+its assignment (both discussed below), and the third missed the
+oxygen on a pyridine N-oxide (Appendix C.3). The Astra 6.2 agent
+stated its uncertainty in all eight of its remaining cases, leaving
+part of the structure unresolved for five samples and describing its
+proposal as provisional for three (Appendix C.3). Each of the PDF
+reports generated by the agents can be found in the Supplementary
+Information. We used Opus 5.5 for the remainder of this work
+unless otherwise stated.
+The agents wrote their own scripts to examine the spectra, with
+Opus 5.5 producing 44,857 lines of code across the 66 analyses.
+These included scripts for routine tasks such as picking peaks and
+measuring integrals, as well as more specialised scripts for reprocess-
+ing raw time-domain data and running quantum-mechanical spin-
+system simulations for fitting complex multiplets (Appendix D.1
+and E.1). Using these scripts alongside their own chemical rea-
+soning, the agents assigned signals to the analyte and impurities,
+and accounted for artefacts such as aliased peaks (Appendix D.2
+and D.3). A total of 6,747 observations were recorded across these
+analyses, each with a description that can be inspected in SpecDeck.
+3
+
+
+c Agent identifies ND-04 as a mixture of five compounds rather than the purchased amine
+a Conformational analysis helps assign stereochemistry
+O
+OH
+O
+O
+O
+H
+J-052
+6
+7
+7a
+1
+7-OH
+2.1 Å
+1H
+7-OH
+deshielded alcohol
+6
+5
+4
+3
+2
+1
+1H
+6.76 6.75
+H-6
+2.85 2.84
+1.6 Hz
+H-7a
+W coupling
+δ
+b Synthetic route reconstructed from 36 blinded NMR spectra
+Reagents proposed by the agent
+O
+N
+N
+Cl
+HO
+N
+Cl
+N
+Cl
+HO
+N
+Cl
+N
+O
+N
+Cl
+N
+O
+N
+Cl
+N
+OH
+N
+Cl
+N
+initial incorrect
+assignment of AJK-070
+AJK-068
+AJK-069
+AJK-070
+AJK-071
+AJK-072
+CH₂=CHSnBu₃†
+Pd(PPh₃)₄†
+dioxane, 90 °C
+Dess–Martin
+periodinane
+CH₂Cl₂, rt
+hν (365–420 nm)†
+triplet sensitiser
+NaBH₄
+MeOH, 0 °C
+H2N
+O
+O
+purchased amine
+not detected
+O
+O
+N
+O
+O
+1 imine 59%
+O
+O
+O
+2 aldehyde 18%
+O
+N
+H
+O
+O
+O
+O
+3 sec. amide 13%
+H2N
+O
+O
+O
+4 primary amide 7%
+tentative
+HO
+N
+O
+O
+5 aldoxime 3%
+d Compounds 1–5 assigned by 1D and 2D NMR
+Intensity
+amine CH₂
+not detected
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+¹H (ppm)
+1 CH=N
+1 NCH₂
+2 CHO
+3
+5
+4
+1
+3
+0
+50
+100
+Relative intensity (%)
+150
+200
+250
+300
+350
+400
+m/z
+2
+4, 5
+M+1 (¹³C)
+amine [M+H]⁺ (m/z 166.086)
+not detected
+×10
+165
+170
+175
+180
+185
+⁶³Cu
+⁶⁵Cu
+[Cu(1)₂]⁺ (m/z 685.161)
+origin unknown
+×5
+684
+686
+688
+e HRMS detects ions for 1–5, no amine, and a copper adduct of 1
+ND-04
+2
+1
+1.00
+0.31
+authentic 2
+spike
+1.00
+0.73
+Intensity (scaled to 1)
+7
+8
+9
+10
+¹H (ppm)
+f
+Spiking confirms aldehyde 2
+180.066
+×4
+4*
+5*
+165.055
+×2
+2
+328.118
+×1
+3
+312.123
+×1
+1 (0.6% of 3)
+hydrolysed on column
+149.060
+×3
+C₉H₉O₂⁺ amine fragment
+1
+1.5
+2
+2.5
+3
+3.5
+4
+4.5
+Retention time (min)
+m/z
+g LC–MS separates isomers 4 and 5
+8
+6
+4
+¹H (ppm)
+4
+6
+8
+¹H (ppm)
+1 NOE (CH=N ↔ NCH₂)
+4 exchange (NH₂ rotation)
+h NOESY shows E-imine 1 and amide 4
+Fig. 3. Structure elucidation and mixture analysis by Opus 5.5 in SpecDeck. (a) Relative configuration of J-052 solved from 1H, 13C, COSY, HSQC, and
+HMBC spectra using conformational analysis (181 observations). The agent identified a deshielded hydroxyl, implying an intramolecular hydrogen bond,
+and a W-type coupling, providing constraints which were compared against Boltzmann-weighted conformer ensembles of candidate stereoisomers. The
+selected candidate (shown) satisfied both constraints. (b) Synthetic route reconstructed from 36 1H, 13C, COSY, HSQC, and HMBC spectra supplied in
+random order with identifying metadata removed (672 observations). Spectra were recorded on crude material, column fractions, and characterisation
+samples of the five compounds. † Proposed reagent differs from published route 52. Grey structure is the initial incorrect assignment of AJK-070 from its
+spectra alone. (c) Five compounds assigned from 1H, 13C, DEPTQ, 19F, COSY, HSQC, and HMBC spectra, with approximate mol% from 1H integrals.
+Purchased amine (grey) was inferred from the molecular formula but was not detected. (d) 1H spectrum with assigned signals. (e–h) Follow-up HRMS,
+spiking, LC–MS, and NOESY data analysed by the same agent (401 observations across c–h). * Tentative assignment.
+4
+
+
+The agents took 22.8 ± 10.9 minutes per task, with an estimated
+cost of $8.53 ± 2.18 in tokens (mean ± s.d.), including approxi-
+mately 7 minutes and $3.30 spent generating the final PDF report.
+This cost is modest compared with the cost of synthesising a com-
+pound, and in almost every case the analysis took less time than the
+spectrometer needed to acquire the spectra.
+The agents often went beyond routine characterisation, for ex-
+ample by analysing the three-dimensional structures of molecules.
+In the case of J-052, the agent initially assigned one stereocentre
+incorrectly, but explicitly stated that the assignment was tentative in
+the absence of nuclear Overhauser effect (NOE) data (Fig. 3a). We
+prompted the agent to re-analyse the stereocentre using the data it
+already had access to, and it found two signals in the routine spectra
+that may easily be overlooked. The agent noticed that the hydroxyl
+proton was deshielded compared with a typical alcohol and inferred
+that the hydroxyl group was forming an intramolecular hydrogen
+bond. It also found a W-type coupling that required the coupled
+protons and atoms between them to be coplanar (Fig. 3a). The
+agent then generated Boltzmann-weighted conformer ensembles
+for each candidate stereoisomer and compared them against these
+constraints. This comparison favoured the alternative configuration
+at the stereocentre, and the agent revised its assignment (Fig. 3a).
+The SpecDeck report included three-dimensional visualisations of
+the molecule with the relevant features highlighted to make the rea-
+soning behind the assignment easier to follow (Appendix C.4). The
+agent also predicted NOE contacts, and we found the corresponding
+cross peaks in a withheld NOESY spectrum, further supporting the
+assignment. Similar conformational analysis was performed in 17
+of the 66 characterisation tasks. This shows that agents can examine
+subtle features of spectra and run specialised computational analyses
+in order to derive insights about a molecule.
+Each of these analyses considered a single sample, but in some
+cases the structure of a compound cannot be solved directly and must
+instead be inferred from a downstream product. This was the case
+for AJK-070, for which Opus 5.5 assigned the incorrect regioisomer
+but explicitly stated that the HMBC evidence for this assignment
+was weak, and that the alternative regioisomer could not be excluded
+using the available data (Fig. 3b). To test whether the agent could
+use downstream products to help infer a structure, we provided a
+fresh Opus 5.5 agent with all 36 spectra from the five-step synthesis
+in which AJK-070 was an intermediate and asked it to reconstruct
+the synthetic route from the NMR data alone (Appendix F.1)52.
+The data were blinded such that the agent had to determine which
+spectra belonged to each compound. The agent correctly solved
+all five compounds, produced a SpecDeck report containing the 36
+annotated spectra, drew the reaction scheme, and gave plausible
+reagents for each step. Our own assignment of AJK-070 had relied
+on the connectivity of the downstream cycloaddition product, and
+the agent reached this assignment using the same argument. The
+agent here used conditional evidence from related compounds to
+interpret spectra that were ambiguous on their own.
+Multi-technique analysis of a mixture
+The sample labelled ND-04, expected to contain a primary amine,
+was identified by the agent as a mixture of five compounds, none
+of which was the compound we had purchased (Fig. 3c). The agent
+initially resolved this mixture using seven NMR spectra. When also
+given the formula of the expected compound, it inferred that we
+had expected the primary amine but stated that it was not detected.
+We ran additional NMR, HRMS, and liquid chromatography–mass
+spectrometry (LC–MS) experiments, which supported the agent’s
+assignments.
+We then provided the agent with all 17 experiments, without
+describing what each one was, to test whether it could interpret
+the NMR, HRMS, and LC–MS data together. The agent recorded
+401 observations across the experiments and produced 45 views
+in SpecDeck (Fig. 3c–h). The agent found support for all five
+compounds in both the NMR and mass spectrometry data, and we
+summarise parts of this analysis below.
+From the original NMR data, the agent had identified an imine
+as the main component (∼60%), together with an aldehyde, a sec-
+ondary amide, an oxime, and a tentatively assigned primary amide
+(Fig. 3c). In the HRMS data, the agent found ions supporting the
+imine, the aldehyde, and the secondary amide, along with one ion
+that could correspond to either the oxime or the primary amide
+(these are isomers and have the same mass), and found no ion for
+the amine. In the NOESY spectrum, the agent found an NOE sup-
+porting the E geometry of the imine, and an exchange cross peak
+that it attributed to rotation of the NH2 group of the primary amide
+(which raised the agent’s confidence in this assignment from ten-
+tative to supported). Among the 1H spectra, the agent identified
+one sample as the authentic aldehyde and recognised another as the
+mixture with the aldehyde added; the aldehyde signals increased in
+this spiked mixture, and no new signals appeared, which confirmed
+the assignment. The LC–MS run resolved two peaks with the mass
+shared by the oxime and the primary amide, showing that two iso-
+mers were present, and the agent tentatively assigned each peak on
+the basis of polarity. The imine, the main component by NMR, was
+detected only at trace levels in the LC–MS run. An early-eluting
+peak matched the benzylic fragment ion C9H9O+
+2 (m/z 149.060),
+and its short retention time and fragmentation are consistent with
+the parent compound being the primary amine. Considering these
+observations together, the agent concluded that the imine had largely
+hydrolysed on the acidic column (Fig. 3e–h).
+The agents examined HRMS and LC–MS data in depth across
+all of our tasks, routinely assigning molecular ions, adducts, and
+fragments (Appendix D.4 and D.5). They followed best practices,
+such as recognising detector saturation and using the unsaturated
+tails of peaks to measure isotope ratios (Appendix D.3 and D.4).
+The agents also demonstrated more complex reasoning, such as con-
+sidering co-elution and fragmentation patterns to determine which
+ions came from the same compound (Appendix D.4). These results
+show that agents can interpret data from multiple analytical tech-
+niques together, using evidence from each to support and refine their
+conclusions.
+Investigating the dynamics of a molecule
+The agents sometimes highlighted physical phenomena occurring
+in our samples. For example, in NC-04, the agent stated that the
+molecule was interconverting between two tautomers at a rate visi-
+ble on the NMR timescale (Fig. 4a; Appendix B.2). As evidence,
+it cited a shoulder on the broad signal of the pyrazole C–H, the
+absence of two pyrazole carbons from the 13C NMR spectrum,
+and two peaks corresponding to one of the pyrazole carbons in the
+HMBC spectrum (Fig. 4b–d). Annular tautomerism is well docu-
+mented in pyrazoles54, although we had not expected to see it in
+this sample, and we wanted additional evidence to distinguish it
+from rotation of the tert-butoxycarbonyl (Boc) group. We recorded
+additional spectra at a range of concentrations and temperatures and
+in two solvents to verify the agent’s proposal of tautomer exchange,
+5
+
+
+a Proposed annular tautomerism
+O
+O
+N
+HN
+N
+6
+7
+7a
+3
+3a
+4
+O
+O
+N
+N
+HN
+6
+7
+7a
+3
+3a
+4
+1H-tautomer
+2H-tautomer
+Boc rotation
+b ¹³C NMR shows four of nine carbons
+Intensity
+C-3, C-7a
+not seen
+C=O
+C-3a
+C(CH₃)₃
+CH₃
+DMSO-d₆
+150
+100
+50
+¹³C (ppm)
+c H-3 is broad with a shoulder
+Intensity
+H-3
+shoulder
+58 Hz
+7.6
+7.4
+7.2
+¹H (ppm)
+d HMBC shows two C-7a peaks
+C-3a
+C-7a minor
+C-7a major
+H-4
+H-6
+H-7
+4
+3.5
+3
+2.5
+¹H (ppm)
+110
+120
+130
+140
+150
+¹³C (ppm)
+e Dilution slows exchange
+2H
+1H
+4.78
+4.43
+2.37
+2.06
+0.70
+0.39
+c (rel.)
+7.6
+7.4
+7.2
+¹H (ppm)
+f
+Rate tracks concentration
+0
+2
+4
+6
+8
+Relative concentration, c
+0
+400
+800
+1200
+kex (s⁻¹)
+VT tube
+kex > 10⁴ s⁻¹
+kex = 140c + 7 s⁻¹
+dilution series
+separate tubes
+g Two processes on heating
+373
+353
+333
+298
+C-7a
+C-3
+C-6
+tautomer exchange
+Boc rotation
+140
+130
+42
+41
+¹³C (ppm)
+Temperature (K)
+h Reporters flag one tube
+7.12
+600 MHz
+VT
+4.78
+4.43
+2.37
+2.06
+0.70
+0.39
+N–H
+MeOH
+13
+12
+3.18 3.16
+¹H (ppm)
+c (rel.)
+Fig. 4. Analysis of tautomer exchange in NC-04 by Opus 5.5 in SpecDeck. The agent was provided with 34 NMR spectra, and it recorded 419 observations
+in SpecDeck during its analysis. Panels a–g show seven of the 56 views in the agent’s SpecDeck report, adapted for publication. (a) The two annular
+tautomers and rotation of the tert-butoxycarbonyl (Boc) group. (b–d) Evidence cited in the original characterisation: two pyrazole carbons (C-3 and
+C-7a) absent from the 13C spectrum, a shoulder on the broad pyrazole C–H signal (H-3), and two HMBC peaks for C-7a. (e) H-3 signal at six relative
+concentrations c, measured against residual DMSO-d5 (400 MHz, 298 K). (f) Exchange rate against relative concentration for each sample; the sample used
+for the variable-temperature (VT) experiments does not follow the trend and has much faster exchange (arrow). (g) 13C spectra of the VT sample on heating
+(600 MHz), in which C-3 and C-7a sharpen and the C-6 signals coalesce. (h) N–H and methanol CH3 signals of the seven DMSO-d6 samples at 298 K;
+only the VT sample (teal) shows a broad N–H signal and a methanol singlet.
+and these supported its original finding (Fig. 4e–h; Supplementary
+Information).
+These spectra also contained enough information to calculate
+thermodynamic and kinetic properties, such as equilibrium popula-
+tions, exchange rates, and energy barriers. We gave all 34 spectra
+to a new agent without describing how each sample was prepared
+or why each experiment was run. It recorded 419 observations in
+SpecDeck and calculated each property without being told to do so.
+A summary of the analyses performed by the agent is given below.
+The shape of the pyrazole C–H signal depended on the concentra-
+tion of the sample, with the agent measuring relative concentration
+against the residual DMSO-d5 solvent peak (Fig. 4e). The agent
+fitted this shape with a two-site exchange model 55 to calculate an
+exchange rate for each sample, and found the rate increased linearly
+with concentration from 73 to 706 s−1 (Fig. 4f). From this, the
+agent concluded that the proton transfer was bimolecular, occurring
+through self-association of the pyrazole. The same fit gave the two
+tautomers in a 60:40 ratio, which corresponds to a free energy dif-
+ference of 1.0 kJ mol−1 at 298 K. The pyrazole C–H signal was
+sharp in chloroform, which the agent found consistent with fast
+exchange and strong self-association in a non-competing solvent.
+On heating from 298 to 353 K, the signals of the two pyrazole
+carbons sharpened, and the two C-6 signals coalesced (Fig. 4g).
+The agent attributed the sharpening to faster tautomer exchange and
+estimated an apparent activation energy of 33 kJ mol−1, although
+this value applies only to the sample that was heated, as discussed
+below. It attributed the coalescence to rotation of the Boc group and
+estimated a free energy of activation of 65 kJ mol−1. The agent
+noticed that the pyrazole signals broadened again at 373 K, showing
+that the tautomer exchange had slowed; it stated that the cause for
+this was uncertain, but noted that loss of the self-association needed
+for proton transfer was a plausible explanation.
+During this analysis, the agent found that the sample used in the
+temperature experiments was interconverting at least 20 times faster
+at 298 K than predicted for its concentration. The agent explored this
+sample further, noting that the N–H signal was much broader in this
+sample than in the others, and a new agent continuing the analysis
+found that the methyl doublet of trace methanol had collapsed to a
+singlet (Fig. 4h; Appendix F.3). These two signals act as reporters
+of labile-proton exchange56, which was high only in this sample,
+and the agent proposed that a trace acid or base could be catalysing
+the tautomerisation in this case.
+We had not intended for the sample conditions in the variable
+temperature experiments to differ. In this case, the agent recognised
+the outlier and used trace reporter signals to infer the conditions
+in the NMR tube at the time of measurement. This suggests that
+agents could infer experimental conditions from raw data, rather
+than relying solely on documented protocol. Together, these results
+show that agents can closely examine signals in raw data, fit physical
+models, and derive thermodynamic and kinetic parameters from
+them.
+6
+
+
+a
+Five unlabelled compounds are mixed in one tube and analysed by NMR and LC–MS
++
++
++
++
+NMR
+400 MHz
+LC–MS
++
++
++2 min
++0.5 h
++7.6 h
++7.8 h
++7.9 h
++8.3 h
+1
+2
+3
+4
+5
+19F
+13C
+HMBC
+HSQC
+COSY
+NOESY
+2
+4
+6
+8
+10
+δH (ppm)
+1H
+t0
+0
+1
+2
+3
+4
+5
+Retention time (min)
+LC–MS
+≈t0
+b
+The agent identifies all five components
+c
+The agent notices a reacting mixture
+Cl −
+1  1.0 equiv
+2  4.9 equiv
+3  9.4 equiv
+4  2.5 equiv
+Cl −
+5  1.2–1.5 equiv
+P5
+P6
+P2
+2
+P7 P9
+P3
+1H  t0
+NOESY  +8.3 h
+δH
+N
+S
+N
+H
+O
+OH
+N
+O
+NH+
+3
+O
+Br
+Cl
+OH
+O
+Cl
+N
+F F
+F
+O
+S
+N
+N
+N
+O
+N
+H+
+2
+O
+O
+N
+H
+6.4
+6
+5.6
+5.2
+4.8
+d
+Proposed reaction network of the electrophile 2 in the mixture
+P7
+NMR
+forms from 2 in DMSO
+P5
+NMR
+forms from 2 in DMSO
+P6
+NMR
+not from 2 in DMSO (no Cl −)
+2
+P1
+LC–MS formula
+P2
+NMR and LC–MS
+matches authentic P2
+P3
+NMR and LC–MS
+forms from 4 + 2
+P4
+LC–MS formula
+P8
+LC–MS formula
+forms from 4 + 2
+P9
+NMR and LC–MS
+forms from 2 in DMSO
+P22
+LC–MS formula
+N-site unproven
+P14
+LC–MS formula
+forms from 4 + 2 + 1 + base
+P12
+LC–MS formula
+forms from 4 + 2
+P15
+LC–MS formula
+P16
+LC–MS formula
+forms from 4 + 2
+O
+Br
+Cl
+Ar
+O
+OH
+OH
+Ar
+O
+O S
++ CD3
+CD3
+Ar
+O
+O
+Ar
+O
+OH
+Ar
+O
+Cl
+N
+O
+ArOC
+O
+N
+H
+O
+O
+COAr
+Cl
+N
+F F
+F
+O
+S
+N
+N
++
+ArOC
+N
+O
+X
+O
+N
+H
+COAr
+O
+O
+COAr
+S
+N
+N
+N
+O
+Ar
+O
+S+
+CD3
+CD3
+N+
+ArOC
+ArOC
+O
+O
+N
+H
+X
+O
+N
+H
+N
+N
++
+ArOC
+N
+O
+S
+ArOC
+O
+N
+O
+N
+N
++
+ArOC
+N
+O
+N
+H
+O
+O
+COAr
+S
+N
+N
++
+ArOC
+N
+O
+D3C S CD3
+O
+S
+−
+O
+5
+1
+4
+3
+acid impurity of 4
+Cl −
+H2O
+DMSO-d6
+H2O
+2
+2
+1
+5
+2
+?
+2
+e
+The mixture reports its own acidity
+f
+The solvent DMSO is itself a reactant
+HBr
+4
+N-CH3 at 3.596 ppm (t0)
+4·H + Br −
+N-CH3 at 3.64 ppm (+8.3 h)
+4 N-CH3
+1H t0
+NOESY
++8.3 h
+δH
+O
+S
+N
+N
+N
+O
+O
+S
+N
+N
+H
++
+N
+O
+3.65
+3.60
+P9
+from 2 in DMSO
+215.029
+221.066
++6.04 = 2 × CD3
+in DMSO
+in DMSO-d6
+m/z
+Ar
+O
+S+
+CD3
+CD3
+214
+216
+218
+220
+222
+224
+Separate experiments
+2 in DMSO
+2 alone, overnight in DMSO-d6 or DMSO (NMR, LC–MS)
+4 + 2
+4 and 2, overnight in DMSO-d6 or DMSO (LC–MS)
+4 + 2 + 1 + base
+4, 2, 1 and triethylamine, in DMSO-d6 (LC–MS)
+authentic P2
+prepared from 2 and 3, then purified (NMR, LC–MS)
+Symbols
+reproduced in a separate experiment
+bond formed or broken in the step
+dashed or grey: proposed, not detected
+label on an arrow: what reacts
+Abbreviations
+Ar =
+X = rest of 1
+Cl
+2
+Fig. 5. Analysis of a reacting mixture of five compounds by Opus 5.5 in SpecDeck. Across four stages of analysis, the agent was provided with 17 NMR
+spectra and 18 LC–MS runs, and it recorded 633 observations in SpecDeck. (a) The compounds were mixed in DMSO-d6; the 1H NMR and LC–MS data
+were recorded close to sample mixing (t0), and the 2D NMR experiments followed up to 8.3 h later due to the NMR queue. (b) Five components identified
+by the agent, with equivalents relative to 1 estimated from the 1H spectrum at t0. The agent recognised 1 as the E3 ligase ligand VH032 amine and took its
+stereochemistry from the commercial compound, noting that the NMR shifts match literature values for this diastereomer. (c) 1H spectrum at t0 and the
+NOESY diagonal at 8.3 h; the labelled signals are the CH2 protons of 2 and the corresponding protons of its products. (d) The part of the reaction network
+that the agent proposed for the original mixture. The label under each product gives the evidence for its structure, and a teal tick marks a product that we
+reproduced in a separate experiment. (e) N-methyl signal of 4 at t0 and at 8.3 h; the agent attributed the change in chemical shift to acidification of the
+mixture by release of hydrogen bromide in the reactions. (f) Mass spectra of P9 formed from 2 in DMSO and in DMSO-d6; the difference of 6.04 Da
+corresponds to two CD3 groups, and the agent used it to trace both methyl groups of P9 to the solvent.
+7
+
+
+H
+H
+O
+OH
+HO
+6
+7
+5
+8
+9
+19
+Reported 6-OH
+as reported (thesis)
+H
+H
+O
+OH
+HO
+6
+7
+5
+8
+9
+19
+Revised 7-OH
+✓supported by NMR
+HMBC places the OH on C-7
+H₃-19 → C-7 is ³J; it would be ⁴J to C-6
+2
+1.5
+1
+80
+60
+40
+20
+¹H (ppm)
+¹³C (ppm)
+H₃-19 → C-7
+no H₃-19 → reported C-7
+COSY rules out the 6-OH
+a 6-OH needs an H-5 ↔ carbinol H peak
+5
+4
+3
+2
+5
+4
+3
+2
+¹H (ppm)
+¹H (ppm)
+H-5 ↔ H-6α
+no H-5 ↔ carbinol H
+NOESY puts H-7 next to H-9α
+2.4 Å in the 7-OH model, 4.5 Å in 6-OH
+5
+4
+3
+2
+5
+4
+3
+2
+¹H (ppm)
+¹H (ppm)
+carbinol H ↔ H-9α (strong)
+carbinol H ↔ H-5 (weak)
+a The agent revises the structure of a dihydroxylated taxadienone reported in a 2017 thesis, citing diagnostic correlations
+thesis data
+O
+RO
+HO
+BzO
+O
+AcO
+OH
+AcO
+H
+Taxol
+Streamlined synthesis of taxol analogues
+P. Fernández Rodríguez, DPhil thesis, 2017
+H
+H
+O
+(±)-taxadienone
+simplified Taxol core (substrate)
+P450 BM3 variant
+glucose, GDH, NADP+
+phosphate buffer, RT
+H
+H
+O
+OH
+HO
+rel-6,13-diol, reported
+allylic C-6 oxidation (expected)
+H
+H
+O
+OH
+HO
+rel-7,13-diol, revised
+unactivated C-7 oxidation
+SpecDeck
+Structure revised from original spectra only; absolute configuration not determined; transformation has not yet been reproduced.
+b Reinterpreting the 2017 data suggests the screened P450 oxidised C-7 rather than allylic C-6
+Fig. 6. Revision of a dihydroxylated taxane structure reported in a 2017 thesis 47, by Opus 5.5 in SpecDeck. The agent was provided with seven NMR
+spectra, and it recorded 231 observations in SpecDeck during its analysis, of which 160 were assigned to the compound. (a) The reported and revised
+structures, with regions of the HMBC, COSY, and NOESY spectra showing the evidence for the revision (teal, correlations supporting the 7,13-diol; red,
+correlations predicted for the 6,13-diol that are absent or weak). (b) Provided with the thesis, Fable 5.2 concluded that the P450BM3 enzyme variant had
+hydroxylated the unactivated C-7 position, rather than the allylic C-6 position reported in the thesis.
+Mapping the reactions of five compounds
+To test whether agents could analyse a more complex mixture,
+we pooled five arbitrarily chosen compounds, recorded LC–MS
+and NMR data, and asked the agent to identify all five compo-
+nents (Fig. 5a). The agent correctly identified the five compounds
+which had been mixed in the sample, including one that had been
+mislabelled in our inventory (Fig. 5b).
+The agent also found that the sample was reacting. The mis-
+labelled compound was 3-chlorophenacyl bromide (2), a reactive
+electrophile that we had not intended to add to the mixture. In
+addition, because the sample was queued on a shared instrument,
+the NMR spectra were acquired independently over eight hours. The
+agent recognised that this sample was reacting by comparing the
+1H spectrum (which had been acquired soon after mixing) and the
+NOESY spectrum (which was measured 8.3 hours later). It noticed
+that one signal between 4.7 and 6.5 ppm had decreased and six had
+grown, which it attributed to compound 2 being consumed and six
+products forming (Fig. 5c). Additionally, several signals shifted
+downfield, such as the N-methyl signal of the triazole component
+(4), which the agent attributed to the mixture becoming more acidic
+as the reactions released hydrogen bromide (Fig. 5e). From this,
+the agent proposed seven products that had formed in the mixture.
+When we were reviewing this analysis in SpecDeck, we prompted
+the agent to explore the evidence further and it proposed that these
+products were themselves reacting, with over 50 species identified
+in the data. We ran additional control experiments to verify these
+claims, and confirmed nine of the proposed products (Fig. 5d). We
+provided the accumulated data to an agent across three separate
+prompts, followed by a fourth prompt to consolidate its findings.
+The full analysis contained 633 observations and produced 27 PDF
+pages, which can be read in the Supplementary Information. Two
+examples of the analysis performed by the agent are summarised
+below.
+The agent used isotope labelling to track atoms through a reaction
+of 2 with the solvent (Fig. 5f). It had identified the glyoxal hydrate
+P7 by NMR and attributed it to Kornblum oxidation 57 of 2 by
+DMSO. One control experiment was 2 in DMSO and in DMSO-d6,
+analysed by LC–MS. The agent compared the masses, identified
+a product (P9) that was 6.04 Da heavier in the deuterated solvent,
+and determined that both of its methyl groups had derived from
+the solvent. It proposed that the dimethyl sulfide released by the
+Kornblum oxidation had been trapped by 2 to form P9 (Fig. 5d).
+Among the secondary reactions identified by the agent was the
+formation of P12. In a control experiment where 4 was mixed
+with 2, the agent identified a mass corresponding to the thioether
+P12, which it proposed had arisen from the release of a thiolate
+from 4 or P3 and subsequent trapping by 2 (Fig. 5d). Following
+the consolidation prompt, the agent used the previously identified
+compounds to enumerate products that could have formed in the
+original reaction mixture. It searched the LC–MS and found masses
+for P12, P14 and P15. It proposed that P14 and P15 had formed
+through displacement of the thiolate from P3 by the amines 1 and
+5, respectively. As the control experiment contained no amine,
+the agent stated that a different nucleophile must have released
+the thiolate in that experiment. It suggested water, bromide, or
+DMSO, noting that the longer reaction time of the control would
+have allowed a weaker nucleophile to react.
+8
+
+
+This case study shows that agents can consider large quantities of
+information and analyse a network of reactions. We have not isolated
+and characterised every product in the proposed network; however,
+SpecDeck allowed us to check that each claim was supported by
+evidence and to prompt the agent to explain any part of the analysis
+that was not clear. These results suggest that agents could be used
+to analyse other complex systems, such as catalytic cycles or the
+crude products of high-throughput reaction screens.
+Enzymatic C-7 hydroxylation of a taxane core
+In this final case study, the agent revised a taxane structure pre-
+viously reported in a 2017 thesis 47 and uncovered an enzymatic
+C-7 hydroxylation that the thesis had aimed to discover but had not
+recognised at the time (Fig. 6).
+Taxol (paclitaxel) is widely prescribed for the treatment of several
+cancers 58. Its taxane core is highly oxygenated and stereochemically
+complex, which makes the synthesis of Taxol and of new analogues
+challenging 50. To address this, the thesis set out to find a simpler
+route to such analogues through enzymatic hydroxylation of a taxane
+core, with particular interest in “enzymes that achieve oxidation at
+positions that are inaccessible to traditional chemical reagents”47.
+The taxane was one of several natural-product-like compounds
+whose NMR data were provided by J.R. to assess the ability of
+agents to solve more complex structures (Appendix C.1). We were
+not told the identities of the compounds until after J.R. had reviewed
+the agent’s proposed structures. The taxane had previously been re-
+ported as the 6,13-diol, but the agent proposed the 7,13-diol (Fig. 6a).
+The SpecDeck report included 30 observations supporting the as-
+signment at the disputed C-6 and C-7 positions, and after reviewing
+the report and reinspecting the spectra, J.R. (who supervised the
+original work) agreed with the revised structure.
+We provided the thesis 47 and NMR data to a second agent and
+asked it to examine the assignment and explain the chemical im-
+plications (Fable 5.2, Appendix G.2). The agent concluded that
+the enzyme used in the reaction had hydroxylated the unactivated
+C-7 position, rather than the chemically more reactive allylic C-6
+position as was previously believed (Fig. 6b). Additionally, the
+agent wrote that the new stereocentre “has the 7β-hydroxyl orienta-
+tion found in taxol, so the enzyme installs a taxol-type oxygenation
+directly”. The revised assignment suggests that the experiment
+achieved the type of selective oxidation that the thesis had set out
+to find, but this outcome had gone unrecognised until an agent
+re-examined the original data in SpecDeck.
+To the best of our knowledge, the C-7 hydroxylation of a sparsely
+oxygenated taxane core has not previously been reported 48–51.
+As a direct result of the agent’s analysis in SpecDeck, we are
+re-evaluating this and related transformations reported in the thesis,
+with a view to informing current efforts on terpenoid hydroxylation.
+Discussion
+We have shown that agents can analyse raw experimental data in
+depth, accounting for signals from major components down to trace
+impurities, and extracting information such as molecular identity,
+conformation, and physicochemical properties. Furthermore, we
+have shown that agents can connect evidence across multiple experi-
+ments to produce detailed descriptions of what is occurring within a
+sample, such as describing how species interconvert and react with
+one another. Finally, we have shown that agents have the capacity
+for open-ended inquiry, identifying unexpected features in the data,
+exploring possible explanations, and highlighting hypotheses for
+further investigation. These capabilities are essential for chemical
+discovery.
+SpecDeck provides an automated and auditable analysis of
+analytical chemistry measurements.
+This auditability allows
+chemists to verify and critique the claims made by agents, which
+takes substantially less effort than performing the same analysis
+from scratch. For example, across our 66 samples, the agents high-
+lighted seven instances where samples were degraded, mislabelled,
+or mischaracterised. In one of these cases, the agent proposed a
+taxane structure that contradicted its previously reported assign-
+ment. By inspecting the evidence in SpecDeck, we could verify the
+agent’s analysis without having to manually solve the structure our-
+selves, leading us to uncover evidence of a previously unrecognised
+and potentially valuable enzymatic oxidation of a precursor to the
+anticancer drug Taxol.
+Similarly, SpecDeck allowed us to identify errors made by the
+agents. In most of these cases, the agent had judged the evidence to
+be insufficient for a firm assignment, and explicitly stated this uncer-
+tainty along with proposing the experiments needed to resolve it. In
+other cases, errors arose from overlooking or misinterpreting signals,
+and we could identify both by manually inspecting the observations
+recorded on each spectrum. As such, we believe SpecDeck will
+prove useful in prospective settings, allowing chemists to verify
+claims made by agents, and to identify cases where the agents might
+be wrong.
+We have demonstrated that agents can use SpecDeck across a
+broad range of analytical techniques and tasks. While our evalua-
+tion primarily focused on NMR and MS, the Appendix and Sup-
+plementary Information include additional examples with infrared
+spectroscopy, UV–visible spectroscopy, cyclic voltammetry, mag-
+netic susceptibility, powder X-ray diffraction, and single-crystal
+X-ray diffraction (Appendices D and F). For every technique we
+have tested, the agents were able to analyse these data and produce
+auditable reports in SpecDeck with a similar breadth and depth
+of analysis to that shown for NMR and MS in the case studies
+above. We expect these capabilities to extend beyond what we have
+evaluated, though this remains to be explored.
+Expert knowledge remains essential to critically evaluate the in-
+terpretations proposed by agents, distinguish established findings
+from plausible hypotheses, assess their chemical significance, and
+design experiments to resolve ambiguities. SpecDeck is specifically
+designed to support this process by making the evidence and chemi-
+cal rationale underlying each interpretation accessible and open to
+interrogation. The acceleration of both routine characterisation and
+more sophisticated analytical investigations will allow chemists to
+investigate chemical phenomena that would previously have been
+prohibitively time-consuming to examine. Furthermore, the inter-
+active nature of SpecDeck means that it can act as a training tool,
+allowing researchers to develop analytical expertise by appreciating
+and exploring the chemical principles underpinning individual as-
+signments. We envisage that the combination of human chemical
+expertise with the speed, breadth and depth of agent-led analysis
+will open new avenues for discovery across the chemical sciences.
+The complexity of analyses that agents can complete, along with
+the speed at which they do so, changes what we as scientists can
+do. For example, full signal assignment, conformational analysis,
+and derivation of physical parameters are likely to become standard
+for every molecule that is characterised. Collected across many
+compounds, these annotations would allow the creation of datasets
+rooted in experimental measurements, against which models such as
+those predicting solution-phase conformation and reaction outcomes
+9
+
+
+could be parameterised and tested. Beyond individual compounds,
+mechanistic analysis and reaction monitoring may become routine
+for complex systems that would otherwise have required consider-
+able effort to analyse. This also opens the possibility of reimagining
+how experiments are designed, with analysis by agents considered
+from the outset. For example, the pooling of compounds to increase
+the throughput of NMR analysis, or routinely adding reporter com-
+pounds to samples such that experimental measurements themselves
+carry an internal record of sample conditions. Collaboration between
+chemists and agents will unlock new opportunities across chemistry,
+allowing us to ask questions we had not previously thought to ask.
+Code availability
+SpecDeck is freely available and open source under the
+BSD 3-Clause licence at https://github.com/oxpig/SpecDeck.
+SpecDeck can be installed in the ChatGPT desktop app and the
+Claude Code desktop app using the prompt:
+“Install SpecDeck from https://github.com/oxpig/SpecDeck”.
+Data availability
+The raw experimental data and Supplementary Information,
+including all characterisation reports and case studies, are available
+on Zenodo at https://doi.org/10.5281/zenodo.24841458.
+References
+1. McAlpine, J. B. et al.
+The value of universally available raw NMR
+data for transparency, reproducibility, and integrity in natural product re-
+search. Nat. Prod. Rep. 36, 35–107 (2019). https://doi.org/10.1039/
+C7NP00064B.
+2. Nicolaou, K. C. & Snyder, S. A. Chasing molecules that were never there:
+Misassigned natural products and the role of chemical synthesis in modern
+structure elucidation. Angew. Chem. Int. Ed. 44, 1012–1044 (2005). https:
+//doi.org/10.1002/anie.200460864.
+3. Delaglio, F. et al. NMRPipe: A multidimensional spectral processing
+system based on UNIX pipes. J. Biomol. NMR 6, 277–293 (1995). https:
+//doi.org/10.1007/BF00197809.
+4. Helmus, J. J. & Jaroniec, C. P. Nmrglue: an open source Python package for
+the analysis of multidimensional NMR data. J. Biomol. NMR 55, 355–367
+(2013). https://doi.org/10.1007/s10858-013-9718-x.
+5. Hulse, S. G. & Foroozandeh, M. Newton meets Ockham: Parameter es-
+timation and model selection of NMR data with NMR-EsPy. J. Magn.
+Reson. 338, 107173 (2022). https://doi.org/10.1016/j.jmr.2022.
+107173.
+6. Steinbeck, C. & Kuhn, S. NMRShiftDB – compound identification and
+structure elucidation support through a free community-built web database.
+Phytochemistry 65, 2711–2717 (2004). https://doi.org/10.1016/j.
+phytochem.2004.08.027.
+7. Horai, H. et al. MassBank: a public repository for sharing mass spectral
+data for life sciences. J. Mass Spectrom. 45, 703–714 (2010). https:
+//doi.org/10.1002/jms.1777.
+8. Wang, M. et al. Sharing and community curation of mass spectrometry data
+with Global Natural Products Social Molecular Networking. Nat. Biotechnol.
+34, 828–837 (2016). https://doi.org/10.1038/nbt.3597.
+9. Lodewyk, M. W., Siebert, M. R. & Tantillo, D. J. Computational prediction
+of 1H and 13C chemical shifts: A useful tool for natural product, mechanis-
+tic, and synthetic organic chemistry. Chem. Rev. 112, 1839–1862 (2012).
+https://doi.org/10.1021/cr200106v.
+10. Smith, S. G. & Goodman, J. M. Assigning stereochemistry to single di-
+astereoisomers by GIAO NMR calculation: The DP4 probability. J. Am.
+Chem. Soc. 132, 12946–12959 (2010).
+https://doi.org/10.1021/
+ja105035r.
+11. Duffield, A. M. et al. Applications of artificial intelligence for chemical in-
+ference. II. Interpretation of low-resolution mass spectra of ketones. Journal
+of the American Chemical Society 91, 2977–2981 (1969).
+12. Elyashberg, M. & Argyropoulos, D. Computer assisted structure elucidation
+(CASE): Current and future perspectives. Magn. Reson. Chem. 59, 669–690
+(2021). https://doi.org/10.1002/mrc.5115.
+13. Kind, T. & Fiehn, O. Seven golden rules for heuristic filtering of molecular
+formulas obtained by accurate mass spectrometry. BMC Bioinformatics 8,
+105 (2007). https://doi.org/10.1186/1471-2105-8-105.
+14. Hu, F., Chen, M. S., Rotskoff, G. M., Kanan, M. W. & Markland, T. E.
+Accurate and efficient structure elucidation from routine one-dimensional
+NMR spectra using multitask machine learning. ACS Cent. Sci. 10, 2162–
+2170 (2024). https://doi.org/10.1021/acscentsci.4c01132.
+15. Alberts, M., Schilter, O., Zipoli, F., Hartrampf, N. & Laino, T. Unraveling
+molecular structure: A multimodal spectroscopic dataset for chemistry.
+In Advances in Neural Information Processing Systems, vol. 37, 125780–
+125808 (Curran Associates, Inc., 2024). https://doi.org/10.52202/
+079017-3996.
+16. Jin, Z. et al. Inverse-IMPRESSION: A graph-based platform for molec-
+ular structure elucidation from experimental NMR spectroscopic proper-
+ties. arXiv preprint arXiv:2607.09978 (2026). https://arxiv.org/abs/
+2607.09978.
+17. Dührkop, K. et al. SIRIUS 4: a rapid tool for turning tandem mass spectra
+into metabolite structure information. Nat. Methods 16, 299–302 (2019).
+https://doi.org/10.1038/s41592-019-0344-8.
+18. Stravs, M. A., Dührkop, K., Böcker, S. & Zamboni, N. MSNovelist: de
+novo structure generation from mass spectra. Nat. Methods 19, 865–870
+(2022). https://doi.org/10.1038/s41592-022-01486-3.
+19. Jung, G., Jung, S. G. & Cole, J. M. Automatic materials characterization
+from infrared spectra using convolutional neural networks. Chem. Sci. 14,
+3600–3609 (2023). https://doi.org/10.1039/D2SC05892H.
+20. Fulmer, G. R. et al. NMR chemical shifts of trace impurities: Common
+laboratory solvents, organics, and gases in deuterated solvents relevant
+to the organometallic chemist. Organometallics 29, 2176–2179 (2010).
+https://doi.org/10.1021/om100106e.
+21. Hu, F. et al. Pushing the limits of one-dimensional NMR spectroscopy for
+automated structure elucidation using artificial intelligence. J. Chem. Inf.
+Model. 66, 6992–7002 (2026). https://doi.org/10.1021/acs.jcim.
+6c00905.
+22. Aurich, D. & Schymanski, E. L. Advances and perspectives in computer-
+assisted structure elucidation: a review. Digit. Discov. 5, 1023–1036 (2026).
+https://doi.org/10.1039/D5DD00438A.
+23. Runcie, N. T., Deane, C. M. & Imrie, F. Assessing the chemical intelligence
+of large language models. J. Chem. Inf. Model. 66, 216–227 (2026). https:
+//doi.org/10.1021/acs.jcim.5c02145.
+24. Mirza, A. et al.
+A framework for evaluating the chemical knowledge
+and reasoning abilities of large language models against the expertise of
+chemists. Nat. Chem. 17, 1027–1034 (2025). https://doi.org/10.
+1038/s41557-025-01815-x.
+25. Sharlin, S. et al. NMR-Challenge for LLMs: evaluating chemical reasoning
+in humans and AI. J. Chem. Inf. Model. 66, 6299–6312 (2026). https:
+//doi.org/10.1021/acs.jcim.6c00481.
+26. Han, T. et al. MolQuest: A benchmark for agentic evaluation of abductive
+reasoning in chemical structure elucidation. In Findings of the Association
+for Computational Linguistics: EMNLP 2026, 4147–4163 (2026). https:
+//doi.org/10.18653/2026.findings-emnlp.196.
+27. Guo, K. et al. Can LLMs solve molecule puzzles? A multimodal benchmark
+for molecular structure elucidation. In Globerson, A. et al. (eds.) Advances
+in Neural Information Processing Systems, vol. 37, 134721–134746 (Curran
+Associates, Inc., 2024). https://doi.org/10.52202/079017-4281.
+28. Yao, S. et al. ReAct: Synergizing reasoning and acting in language models.
+In International Conference on Learning Representations (ICLR) (2023).
+https://arxiv.org/abs/2210.03629.
+29. Schick, T. et al. Toolformer: Language models can teach themselves to
+use tools. In Advances in Neural Information Processing Systems, vol. 36,
+68539–68551 (2023). https://doi.org/10.52202/075280-2997.
+30. M. Bran, A. et al. Augmenting large language models with chemistry
+tools. Nat. Mach. Intell. 6, 525–535 (2024). https://doi.org/10.1038/
+s42256-024-00832-8.
+31. Boiko, D. A., MacKnight, R., Kline, B. & Gomes, G. Autonomous chemical
+research with large language models. Nature 624, 570–578 (2023). https:
+//doi.org/10.1038/s41586-023-06792-0.
+10
+
+
+32. Ruan, Y. et al. An automatic end-to-end chemical synthesis development
+platform powered by large language models. Nat. Commun. 15, 10160
+(2024). https://doi.org/10.1038/s41467-024-54457-x.
+33. Skarlinski, M. D. et al. Language agents achieve superhuman synthesis
+of scientific knowledge. arXiv preprint arXiv:2409.13740 (2024). https:
+//arxiv.org/abs/2409.13740.
+34. Gottweis,
+J. et al.
+Accelerating scientific discovery with Co-
+Scientist. Nature 655, 487–496 (2026). https://doi.org/10.1038/
+s41586-026-10644-y.
+35. Ghareeb, A. E. et al.
+A multi-agent system for automating scientific
+discovery. Nature 655, 497–505 (2026). https://doi.org/10.1038/
+s41586-026-10652-y.
+36. Mitchener, L. et al. Kosmos: An AI scientist for autonomous discov-
+ery. arXiv preprint arXiv:2511.02824 (2025). https://arxiv.org/abs/
+2511.02824.
+37. Yang, J. et al.
+SWE-agent: Agent-computer interfaces enable auto-
+mated software engineering.
+In Advances in Neural Information Pro-
+cessing Systems, vol. 37, 50528–50652 (Curran Associates, Inc., 2024).
+https://doi.org/10.52202/079017-1601.
+38. Anthropic. Claude 3.7 Sonnet and Claude Code (2025). https://www.
+anthropic.com/news/claude-3-7-sonnet. Accessed 18 November
+2026.
+39. OpenAI.
+Introducing Codex (2025).
+https://openai.com/index/
+introducing-codex/. Accessed 18 November 2026.
+40. Hitzig, Z. et al. Agentic coding and persistent returns to expertise. Anthropic
+research report (2026).
+https://www.anthropic.com/research/
+claude-code-expertise. Accessed 18 November 2026.
+41. Runcie, N. T., Imrie, F. & Deane, C. M. NISPO: open-source IUPAC
+name generation tool. arXiv preprint arXiv:2607.26113 (2026). https:
+//arxiv.org/abs/2607.26113.
+42. Zhang,
+B.,
+Lazuka,
+K. & Murag,
+M.
+Equipping agents for
+the
+real
+world
+with
+Agent
+Skills.
+Anthropic
+engineering
+blog
+(2025).
+https://www.anthropic.com/engineering/
+equipping-agents-for-the-real-world-with-agent-skills.
+Accessed 18 November 2026.
+43. Model Context Protocol.
+Model Context Protocol specification,
+version 2026-07-28 (2026).
+https://modelcontextprotocol.io/
+specification/2026-07-28. Accessed 18 November 2026.
+44. Runcie, N. T. et al.
+Experimental data for Open-ended and auditable
+chemical discovery with AI agents (2026). https://doi.org/10.5281/
+zenodo.24841458. Dataset.
+45. Anthropic.
+System Card: Claude Opus 5.5 (2026).
+https://www.
+anthropic.com/claude-opus-5-5-system-card.
+22 September
+2026.
+46. OpenAI.
+GPT-6
+Astra
+System
+Card
+(2026).
+https://
+deploymentsafety.openai.com/gpt-6-astra/gpt-6-astra.pdf.
+3 September 2026; updated 9 September 2026.
+47. Fernández Rodríguez, P. Streamlined synthesis of taxol analogues. DPhil
+thesis, University of Oxford (2017).
+https://doi.org/10.5287/
+ora-r8v8aqb1z.
+48. Kaspera, R. & Croteau, R. Cytochrome P450 oxygenases of Taxol biosyn-
+thesis. Phytochemistry Reviews 5, 433–444 (2006). https://doi.org/
+10.1007/s11101-006-9006-4.
+49. Lai, M. et al. Designing an oxidase toolbox for site-directed oxidation of
+taxanes. Nature Communications 17, 841 (2026). https://doi.org/10.
+1038/s41467-025-67544-4.
+50. Kanda, Y., Ishihara, Y., Wilde, N. C. & Baran, P. S. Two-phase total
+synthesis of taxanes: tactics and strategies. J. Org. Chem. 85, 10293–10320
+(2020). https://doi.org/10.1021/acs.joc.0c01287.
+51. Chau, M., Jennewein, S., Walker, K. & Croteau, R. Taxol biosynthesis:
+Molecular cloning and characterization of a cytochrome P450 taxoid 7β-
+hydroxylase. Chemistry & Biology 11, 663–672 (2004). https://doi.
+org/10.1016/j.chembiol.2004.02.025.
+52. Kerckhoffs, A. et al. Synthesis of aryl-fused bicyclo[3.1.1]heptanes and
+validation as naphthyl bioisosteres. Nat. Chem. 18, 1075–1081 (2026).
+https://doi.org/10.1038/s41557-026-02129-2.
+53. Zong, J., Christensen, K. E. & Robertson, J.
+Routes to advanced in-
+termediates in the synthesis of tetracarbocyclic sesquiterpenoids daph-
+nenoid A and artatrovirenols A and B. Org. Lett. 26, 1556–1560 (2024).
+https://doi.org/10.1021/acs.orglett.3c04199.
+54. Claramunt, R. M., López, C., Santa María, M. D., Sanz, D. & Elguero, J.
+The use of NMR spectroscopy to study tautomerism. Prog. Nucl. Magn.
+Reson. Spectrosc. 49, 169–206 (2006). https://doi.org/10.1016/j.
+pnmrs.2006.07.001.
+55. McConnell, H. M. Reaction rates by nuclear magnetic resonance. J. Chem.
+Phys. 28, 430–431 (1958). https://doi.org/10.1063/1.1744152.
+56. Wendt, M. A., Meiler, J., Weinhold, F. & Farrar, T. C.
+Solvent and
+concentration dependence of the hydroxyl chemical shift of methanol.
+Molecular Physics 93, 145–151 (1998). https://doi.org/10.1080/
+002689798169537.
+57. Kornblum, N. et al. A new and selective method of oxidation. J. Am. Chem.
+Soc. 79, 6562 (1957). https://doi.org/10.1021/ja01581a057.
+58. Weaver, B. A. How Taxol/paclitaxel kills cancer cells. Mol. Biol. Cell 25,
+2677–2681 (2014). https://doi.org/10.1091/mbc.E14-04-0916.
+59. Weininger, D. SMILES, a chemical language and information system. 1.
+Introduction to methodology and encoding rules. Journal of Chemical
+Information and Computer Sciences 28, 31–36 (1988).
+60. Chemaxon.
+Chemaxon
+Extended
+SMILES
+and
+SMARTS:
+CXSMILES
+and
+CXSMARTS
+(2026).
+https://docs.chemaxon.com/latest/formats_
+chemaxon-extended-smiles-and-smarts-cxsmiles-and-cxsmarts.
+html. Accessed 6 December 2026.
+61. Runcie, N. T., Imrie, F. & Deane, C. M. Molecular representations for
+large language models. arXiv preprint arXiv:2605.01822 (2026). https:
+//arxiv.org/abs/2605.01822.
+62. MCP Core Maintainers. MCP Apps: bringing UI capabilities to MCP
+clients (2026).
+https://blog.modelcontextprotocol.io/posts/
+2026-01-26-mcp-apps/. Accessed 18 November 2026.
+63. Harris, C. R. et al. Array programming with NumPy. Nature 585, 357–362
+(2020). https://doi.org/10.1038/s41586-020-2649-2.
+64. Virtanen, P. et al. SciPy 1.0: fundamental algorithms for scientific comput-
+ing in Python. Nat. Methods 17, 261–272 (2020). https://doi.org/10.
+1038/s41592-019-0686-2.
+65. Landrum, G. et al. rdkit/rdkit: 2026_03_4 (Q1 2026) Release. Zenodo
+(2026). https://doi.org/10.5281/zenodo.21291217.
+66. Hunter, J. D. Matplotlib: a 2D graphics environment. Comput. Sci. Eng. 9,
+90–95 (2007). https://doi.org/10.1109/MCSE.2007.55.
+67. Blender Online Community. Blender: a 3D modelling and rendering pack-
+age. Blender Foundation, Amsterdam (2018). https://www.blender.
+org.
+68. Wang, P. et al. Development of highly potent, G-protein pathway biased,
+selective, and orally bioavailable GPR84 agonists. J. Med. Chem. 67, 110–
+137 (2024). https://doi.org/10.1021/acs.jmedchem.3c00951.
+69. Zhurakovskyi, O. Pericyclic and related rearrangements for the synthesis
+of nitrogen heterocyclic ring systems. DPhil thesis, University of Oxford
+(2013). https://doi.org/10.5287/ora-0orw9egry.
+70. Zong, J. & Robertson, J.
+An enantiospecific synthesis of 5-epi-α-
+bulnesene. Molecules 28, 3900 (2023). https://doi.org/10.3390/
+molecules28093900.
+71. Seah, K. Y. & Robertson, J. Investigations of an annulation-fragmentation-
+spirocyclisation approach to fawcettimine-type Lycopodium alkaloids. Tetra-
+hedron 75, 130661 (2019). https://doi.org/10.1016/j.tet.2019.
+130661.
+72. Coe, D. Part II thesis, University of Oxford (2018).
+73. Hawthorne, F. C. Refinement of the crystal structure of botallackite. Mineral.
+Mag. 49, 87–89 (1985).
+https://doi.org/10.1180/minmag.1985.
+049.350.12.
+74. Oswald, H. R., Iitaka, Y., Locchi, S. & Ludi, A. Die Kristallstrukturen von
+Cu2(OH)3Br und Cu2(OH)3J. Helv. Chim. Acta 44, 2103–2109 (1961).
+https://doi.org/10.1002/hlca.19610440737.
+Acknowledgements
+We acknowledge the generations of chemists whose published re-
+search is the source of the chemical knowledge that artificial intelli-
+gence models draw upon. We thank David Coe, Patricia Fernández
+Rodríguez, Aidan Kerckhoffs, Kang Yee Seah, Pinqi Wang, Xinxin
+Zhang, Oleksandr Zhurakovskyi, and Jiarui Zong, whose earlier
+synthetic work produced compounds and data analysed in this study.
+We thank all members of the Oxford Protein Informatics Group
+11
+
+
+(OPIG) for their support and insightful discussions throughout this
+project. We thank Andrew, Trevor, and Olga Runcie for recovering
+the data used in several case studies in the appendix. We thank Harry
+Mackenzie for helpful discussion of the project. We thank OpenAI
+for providing a ChatGPT Pro 200 subscription and Anthropic for
+providing a Claude Ultra subscription, both of which were used
+throughout this study. N.T.R. is supported by UK Research and
+Innovation (UKRI) through an EPSRC-funded PhD studentship
+(project reference: 2928891).
+Declaration of AI use
+SpecDeck was developed using Codex with GPT-6 Astra. All figures
+were designed using Claude Code. The manuscript was drafted and
+refined with assistance from Claude and ChatGPT.
+12
+
+
+Methods
+System overview
+SpecDeck is a framework in which coding agents analyse analytical
+chemistry data and record their findings in interactive reports that
+can be audited. The framework comprises Model Context Protocol
+(MCP) tools, skills, a scientific runtime, and an interactive viewer
+(Appendix A.1). These components are distributed together as a
+plugin, and adapters allow the plugin to be installed into coding
+agent platforms; adapters currently exist for Claude Code 38 and
+Codex 39, and other platforms will be supported in future releases.
+Evidence model
+A SpecDeck report is a set of linked records, and we refer to this data
+structure as the evidence model (Appendix A.2). Every analysis is
+saved as a report, and reports are stored together in the SpecDeck li-
+brary (Appendix A.3). Reports contain the experimental data, views,
+observations, entities, and molecules of each analysis. Each record
+includes fields that are displayed to the chemist in the viewer, as well
+as fields stored by the agent to retain context and provenance. The
+context stored by the agent is written as free-form JSON, which can
+hold any information it judges useful, such as line-fitting parameters,
+integration baselines, and conformer energies.
+SpecDeck supports experimental measurements provided as nu-
+merical data, images, and tables. Each is stored as a dataset, with
+numerical data held as one- or two-dimensional arrays. The agent
+creates each dataset from the supplied data files, records the pro-
+cessing applied, and then creates views that define how the data are
+displayed, for example as a line plot, a contour plot, or a heat map.
+Several views can be created from one dataset to focus on regions
+that are relevant to the chemistry being explained.
+An observation records a finding at a point or a region of a dataset
+(Appendix A.2, panel a). The agent describes the finding for the
+chemist and stores the measurements that support it, such as cou-
+pling constants or an integral. Each observation is also classified
+by the agent as analyte, non-analyte, or unclassified, which sets the
+colour of its marker in the viewer.
+An entity represents the underlying physical phenomenon that
+gives rise to one or more signals. For example, the methyl protons
+of the ethyl group in ethyl acetate produce a single resonance, which
+appears as a triplet in the 1H spectrum and as a cross peak in the
+HSQC spectrum (Appendix A.2, panel b). The agent defines enti-
+ties appropriate for the experiment and links observations to those
+entities.
+Molecules are submitted by the agent as SMILES 59 or
+CXSMILES 60 strings and are expanded by SpecDeck into a graph
+representation based on MolJSON 61. The graph retains the stereo-
+chemistry of the submitted structure, and CXSMILES allows the
+agent to record a relative configuration. SpecDeck adds explicit
+hydrogens and gives every atom a stable identifier, so that each atom
+can be assigned individually (Appendix A.4). Three-dimensional
+conformers calculated by the agent can be mapped to the same
+identifiers to store a geometry of the molecule.
+The agent assigns observations and entities to evidence targets de-
+fined using the atom identifiers, such as individual atoms, groups of
+atoms, or the whole molecule (Appendix A.4). Each assignment is
+made in one of three modes: exact (an atom or the whole molecule),
+collective (a group of atoms that all contribute to a signal), or am-
+biguous (one of several atoms that the data cannot distinguish).
+When the pairing of several signals with groups of atoms is unre-
+solved, the agent records each possible pairing as an alternative. In
+the ethyl acetate example, the 1H triplet and the HSQC cross peak
+are both linked to the entity for the methyl resonance (Appendix A.2,
+panel b). This entity is assigned collectively to the three methyl
+hydrogens, and so both signals can be traced as supporting evidence
+for this assignment.
+Model Context Protocol
+SpecDeck defines a set of Model Context Protocol (MCP) 43 tools,
+which the agent uses to create and read reports (Appendix A.1). The
+tools provide the interface between the agent and the report, but do
+not themselves analyse the data. The interactive viewer is provided
+through the same interface as an MCP App 62.
+Records written by the agent are verified for schema compli-
+ance, for example that an observation lies within its dataset and that
+every linked atom exists. During development we tried introduc-
+ing self-consistency checks of the assignments made by the agent,
+for example that each assigned resonance had the same chemical
+shift in every spectrum. However, agents regularly found cases
+that the checker did not account for, such as aliased peaks in two-
+dimensional spectra, and would delete these observations to pass the
+check. As such, we do not include any deterministic checks on the
+chemistry and instead rely on the agent to verify its own analysis,
+which the chemist can then audit in the viewer.
+Skills
+The SpecDeck skills 42 describe what a successful analysis should
+deliver, but do not prescribe a workflow to achieve this. The agent
+creates its own workflow for each analysis depending on the supplied
+data and user prompt. For example, the skills require the agent to
+record observations for every resolved signal in the NMR spectra,
+but the agent decides how to detect, measure, and interpret these
+signals. The skills also include a style guide so that annotations are
+written in the language that a chemist would expect.
+Progressive disclosure42 is used to structure the skills so that the
+agent only loads instructions when required. The entry skill gives
+an overview of SpecDeck and points the agent to reference files
+when more detail is needed. The analysis skill is loaded when the
+agent is asked to analyse data, and it describes how to record obser-
+vations and link them to structures. The required depth of analysis
+(rapid, standard, or comprehensive) is inferred by the agent from
+the user prompt and determines to what extent minor components
+and unresolved signals are investigated. Additional style guidance
+is included for NMR, MS, LC–MS, and IR to make these analyses
+consistent, although the agent can analyse these data without it and
+can also work with other techniques.
+A third skill explains how to export a SpecDeck report as a PDF
+document, with figures drawn from its saved views. Characterisation
+reports follow a standard format including a journal-style characteri-
+sation paragraph, assignment tables, and annotated spectra, whereas
+narrative reports present the findings in an order that best explains
+the chemistry (Appendix G).
+Python environment
+The agent reads supplied data files by writing its own scripts, for ex-
+ample to process free induction decays, extract reflections from crys-
+tallographic files, and decode proprietary vendor formats. SpecDeck
+also includes an nmrglue-based reader4 for processed Bruker NMR
+data, so that the agent does not need to write this reader for every
+analysis. The agent then analyses the data by writing and running
+Python scripts in a scientific runtime installed with SpecDeck, which
+includes NumPy 63, SciPy 64, nmrglue, NMR-EsPy 5, RDKit 65, and
+13
+
+
+Matplotlib 66. Blender 67 can also be installed separately to allow the
+agent to render three-dimensional images of molecules.
+Interactive viewer
+Records submitted through the MCP tools are shown immediately
+in the interactive viewer (Fig. 2). Each view appears as a tab, which
+can display experimental data, a set of molecular structures, or a
+reaction scheme. Diamonds in the viewer represent observations
+recorded by the agent and can be inspected to read the agent’s
+analysis. Selecting a diamond highlights the atoms assigned to that
+observation, and selecting an atom shows every observation linked
+to it (Appendix B).
+Selections made in the viewer are automatically added to the
+chat as context, along with the view that the chemist has open
+(Appendix A.5). The chemist can then prompt the agent about the
+selection, for example to explain an observation, to re-examine an
+assignment, or to analyse a region of a spectrum in more detail.
+The chemist can also ask the agent to change what is shown in the
+workspace, for example to stack or overlay multiple spectra.
+Agent runs
+Each agent was run in a sandboxed container without web search and
+without any network connection other than to the model provider.
+Opus 5.5 45 was used at high reasoning effort in Claude Code (ver-
+sion 2.1.309)38 unless otherwise stated. Astra 6.2 46 was used at
+high reasoning effort in Codex (version 0.169.0) 39. The agents were
+run using subscriptions from the model providers, and costs were
+estimated from the token usage of each run at the API list price of
+the model.
+Experimental data were provided to the agents without context
+on the sample preparation or the purpose of each experiment. Each
+file was checked for identifying information, such as compound
+names, and only non-identifying metadata, such as the acquisition
+parameters of each spectrum, were retained. The prompt for each
+analysis is provided in the Supplementary Information, along with a
+description of the supplied data.
+Experimental data
+The NC, ND, and NE compounds were commercial, and their NMR
+and MS data were acquired for this work. Commercial compounds
+utilised from internal stock were acquired over 15 years and, as
+such, degradation/impurities in these samples likely reflect storage
+conditions and are not representative of a new batch from the sup-
+plier. The three ASH compounds were synthesised as described in
+the Supplementary Information. Ten of the PW compounds were
+previously reported in a study of GPR84 agonists (ref. 68), in which
+PW-004, PW-005, PW-006, PW-008, PW-009, PW-010, PW-011,
+PW-012, PW-057, and PW-059 are compounds 11, 19a, 19, 57a,
+57, 59, 56a, 60a, 15a, and 15. The remaining six PW compounds
+were synthesised in the same study but were not included in the
+published work; their syntheses are described in the Supplementary
+Information. The AJK compounds were previously reported in a
+synthesis of aryl-fused bicyclo[3.1.1]heptanes (ref. 52), in which
+AJK-068 to AJK-072 are compounds S69, S79, S80, 28, and 31.
+Six of the J compounds were previously reported: J-048, a fused
+triazole (compound 210 in ref. 69); J-049, a pentacyclic lactone (39
+in ref. 53); J-050, a guaiane sesquiterpene (24 in ref. 70); J-051,
+a spiro-lactone (37 in ref. 71); J-052, a bicyclic lactone (46 in ref.
+72); and J-053, a dihydroxylated taxane (316 in ref. 47). J-054, a
+bicyclic urea, has not previously been reported. The raw data for
+each of these previously reported compounds were not released with
+the publications.
+NMR spectra acquired for this work were recorded on Bruker
+Avance spectrometers at 400, 500 or 600 MHz in the deuterated
+solvent stated at room temperature unless otherwise stated. LC–MS
+and HRMS data collected for this project were recorded on an AC-
+QUITY I-Class PLUS UPLC System coupled to an ACQUITY RDa
+mass spectrometer (Waters) equipped with an ESI probe, in positive
+ion mode. Full acquisition conditions, synthetic procedures, and
+sample preparations are provided in the Supplementary Information.
+14
+
+
+Appendix contents
+Section / case study
+Page
+A SpecDeck architecture
+A.1 System overview
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+16
+A.2 Evidence model
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+17
+A.3 Report structure
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+18
+A.4 Atom indexing and evidence targets
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+18
+A.5 Attaching viewer selections as context
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+19
+B Auditing the analysis
+B.1 Discussing evidence with the agent
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+20
+B.2 Inspecting the evidence for tautomer exchange
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+21
+B.3 Inspecting the evidence for a revised taxane structure
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+22
+C Structure elucidation
+C.1 Structures and NMR data for the 66 samples
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+23
+C.2 Structures corrected by the agent
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+25
+C.3 Structures not fully recovered by Opus 5.5 or Astra 6.2
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+26
+C.4 Reassigning relative stereochemistry from a hydrogen-bonded hydroxyl and a W-type coupling (J-052)
+. . . . . . .
+27
+C.5 Resolving an unexpected mixture (ND-04)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+28
+C.6 Spiro-lactone structure and relative stereochemistry (J-051)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+29
+C.7 Guaiane structure and relative stereochemistry (J-050)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+30
+C.8 Reassigning the fluorine position in an isoindolinone (NC-01)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+31
+D Gallery of analytical observations
+D.1 Proton multiplets
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+32
+D.2 Impurities
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+33
+D.3 Experimental artefacts
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+34
+D.4 LC–MS . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+35
+D.5 MS fragmentation
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+36
+D.6 Infrared (organic)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+36
+D.7 Infrared (inorganic)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+37
+D.8 Supplied images
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+38
+D.9 Optical rotation
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+39
+D.10 Magnetic susceptibility
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+39
+D.11 UV–visible spectroscopy
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+40
+D.12 Cyclic voltammetry
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+41
+D.13 Powder X-ray diffraction . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+41
+D.14 Single-crystal X-ray diffraction
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+42
+E Images rendered by the agents
+E.1 Images rendered during the analysis of NMR data
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+43
+F Analysis across experiments and reaction stages
+F.1 Reconstructing a synthetic route from unlabelled NMR spectra . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+44
+F.2 Analysing the same route with preparation records
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+45
+F.3 Internal probes of sample conditions in the tautomer study . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+46
+F.4 Benzoin reduction and acetonide formation
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+47
+F.5 Pyrrole formation and ring expansion
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+48
+F.6 Electronic structure of tris(bipyridine) complexes
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+49
+G Agent-generated reports
+G.1 Characterising a pentacyclic lactone from NMR and HRMS data (J-049)
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+50
+G.2 Re-examining a reported taxane structure and assessing its chemical implications (J-053)
+. . . . . . . . . . . . . . . .
+55
+15
+
+
+A
+SpecDeck architecture
+A.1
+System overview
+Agent workspace
+SpecDeck plugin
+Researcher
+¹H
+¹³C
+HSQC
+MS
+SpecDeck viewer
+4
+3
+2
+1
+¹H (ppm)
+O
+O
+Ethyl acetate
+AI agent
+selection
+ui/update-model-context
+Skills
+reference files
+specdeck
+observations
+evidence
+molecules
+experimental-analysis
+nmr
+ms
+ir
+lcms
+create-scientific-report
+characterisation-report
+figures
+template
+SpecDeck MCP server
+viewer only
+specdeck_panel
+specdeck_file
+viewer_open_file
+viewer_migration_status
+viewer_migration
+find
+list_reports
+search_reports
+search_molecules
+list_molecules
+prepare and show
+prepare_spectra
+validate_report
+open_report
+get_view_link
+render_view
+read
+inspect_report
+inspect_dataset
+inspect_table
+inspect_molecule
+library
+specdeck_home
+manage_library
+export_report
+export_html
+write and revise
+write_datasets
+write_views
+write_molecules
+write_annotations
+write_entities
+update_records
+remove_records
+replace_report
+Original files
+read-only
+SpecDeck
+library
+saves and loads
+viewer refreshes
+resources/read
+tool descriptions
+tools/list
+tool call
+tools/call
+Figure 7: SpecDeck system overview. SpecDeck consists of MCP tools, skills, a scientific runtime, and an interactive viewer. The
+chemist and the agent work in a shared workspace. The agent uses the MCP tools to create and read reports. The skills describe
+what a successful analysis should deliver, but do not prescribe a workflow to achieve this. The agent analyses the data by writing
+and running Python scripts in the scientific runtime. Records submitted through the tools are shown immediately in the interactive
+viewer, and selections made in the viewer are added to the chat as context.
+16
+
+
+A.2
+Evidence model
+Observation
+what was seen, where, and what it means
+shown in the viewer
+stored for the agent
+title
+main finding
+summary
+key measurements
+explanation
+interpretation, caveats
+anchor
+point or region on the data
+classification
+analyte
+impurity
+unresolved
+context
+plain-text notes
+details
+any JSON
+{"measurements": {…},
+ "fit": {…}, …}
+Entity
+the underlying physical phenomenon
+shown in the viewer
+label
+short name
+stored for the agent
+kind
+resonance, ion …
+context
+background notes
+details
+any JSON
+{"properties": {…}, …}
+Assignment
+atoms or groups responsible
+O
+O
+Exact
+one identified atom
+O
+O
+H
+H H
+Collective
+every selected
+atom contributes
+?
+?
+O
+O
+Ambiguous
+one of the atoms;
+which is unknown
+entities
+optional
+assignment
+optional
+targets direct, without an entity
+a
+Evidence linking model
+¹H NMR
+1.26
+Ethyl CH₃
+δH 1.26 · t · J = 7.1 Hz · 3H
+Coupled to the OCH₂ quartet at δH 4.12.
+anchor
+¹H NMR · 1.21–1.29 ppm
+classification
+analyte
+context
+400 MHz, CDCl₃, 298 K. Integral
+relative to the acetyl CH₃ (3H).
+details
+{"multiplicity": "t",
+ "J_Hz": [7.1],
+ "integral_H": 3.02}
+HSQC
+1.26
+14.2
+Ethyl CH₃ H–C correlation
+δH 1.26 / δC 14.2 · positive phase
+Links the methyl ¹H and ¹³C signals.
+anchor
+HSQC · 1.26, 14.2 ppm
+classification
+analyte
+context
+Edited HSQC, 400/101 MHz;
+CH, CH₃ positive, CH₂ negative.
+details
+{"phase": "positive",
+ "volume": 0.82,
+ "one_bond_J_Hz": 127}
+¹³C NMR
+14.2
+Ethyl CH₃ carbon
+δC 14.2
+Most upfield carbon.
+anchor
+¹³C NMR · 14.2 ppm
+classification
+analyte
+context
+101 MHz, CDCl₃; referenced
+to the solvent at δC 77.16.
+details
+{"height": 0.41,
+ "linewidth_Hz": 0.8,
+ "dept135": "positive"}
+label
+CH₃ ¹H resonance
+kind
+nmr_resonance
+context
+Seen in ¹H
+and HSQC.
+details
+{"properties":
+ {"nucleus":
+  "1H"}}
+label
+CH₃ ¹³C resonance
+kind
+nmr_resonance
+context
+Seen in ¹³C
+and HSQC.
+details
+{"properties":
+ {"nucleus":
+  "13C"}}
+¹H
+¹³C
+O
+O
+H
+H
+H
+collective
+exact
+b
+One methyl group in three spectra
+Figure 8: SpecDeck evidence model. (a) An observation records a finding at a point or a region of a dataset. Each record includes
+fields that are displayed to the chemist in the viewer, as well as fields stored by the agent to retain context and provenance.
+Observations can be linked to entities, which represent the underlying physical phenomena that give rise to one or more signals.
+Observations and entities are assigned to atoms or groups of atoms as exact, collective, or ambiguous. These links are optional,
+and an observation can also be assigned to atoms directly. (b) In ethyl acetate, the methyl protons give a triplet in the 1H spectrum
+and a cross peak in the HSQC spectrum, and both are linked to the entity for the methyl proton resonance. This entity is assigned
+collectively to the three methyl hydrogens, and the carbon resonance is assigned exactly to the methyl carbon. These links allow the
+chemist to trace each assignment to the observations that support it.
+17
+
+
+A.3
+Report structure
+Report
+the whole analysis
+shown in the viewer
+stored for the agent
+title
+report name
+summary
+the answer
+explanation
+reasoning, limits
+context
+plain-text notes
+details
+any JSON
+{"…": {…}, …}
+Data
+source, dataset, asset
+context
+plain-text notes
+details
+any JSON
+{"…": {…}, …}
+View
+one tab
+title
+tab name
+summary
+explanation card
+explanation
+info button
+group_path
+tab group
+context
+plain-text notes
+details
+any JSON
+{"…": {…}, …}
+Observation
+one finding
+title
+main finding
+summary
+measurements
+explanation
+interpretation
+anchor
+marker position
+classification
+marker colour
+context
+plain-text notes
+details
+any JSON
+{"…": {…}, …}
+Molecule
+one structure
+title
+name
+summary
+explanation card
+explanation
+gallery, scheme
+smiles
+the drawing
+context
+plain-text notes
+details
+any JSON
+{"…": {…}, …}
+Figure 9: SpecDeck report structure. Every analysis is saved as a report, which contains the experimental data, views, observations,
+entities, and molecules. Each record includes fields that are displayed to the chemist in the viewer (white), as well as fields stored for
+the agent (grey). The stored fields can hold any information the agent judges useful.
+A.4
+Atom indexing and evidence targets
+a
+Structure in
+b
+Every atom numbered
+c
+Evidence targets atoms
+MCP call
+write_molecules
+{"molecules": {
+ "etoac": {
+  "smiles": "CCOC(C)=O",
+  "title": "Ethyl acetate"}}}
+O
+O
+H
+H
+H
+H
+H
+H
+H
+H
+a1
+a1
+a2
+a2
+a3
+a3
+a4
+a4
+a5
+a5
+a6
+a6
+a7
+a7
+a8
+a8
+a9
+a9
+a10
+a10
+a11
+a11
+a12
+a12
+a13
+a13
+a14
+a14
+hydrogens included
+O
+O
+one atom
+atom_ids: ["a1"]
+O
+O
+H
+H
+H
+a named group
+group_id: "ethyl_ch3"
+ethyl_ch3: ["a7", "a8", "a9"]
+O
+O
+the whole molecule
+molecule_id: "etoac"
+Figure 10: SpecDeck atom indexing and evidence targets. (a) The agent submits a molecule as a SMILES or CXSMILES string.
+(b) SpecDeck adds explicit hydrogens and gives every atom a stable identifier, so that each atom can be assigned individually. (c)
+Observations and entities are assigned to evidence targets defined using the atom identifiers, such as individual atoms, groups of
+atoms, or the whole molecule.
+18
+
+
+A.5
+Attaching viewer selections as context
+¹H
+¹³C
+HSQC
+SpecDeck viewer
+4
+3
+2
+1
+¹H (ppm)
+O
+O
+Ethyl acetate
+sent to the agent
+report_id
+"e4c1…9b20"
+view_title
+"¹H NMR"
+id
+"h-ch3"
+title
+Ethyl CH₃
+summary
+δH 1.26 · t · J = 7.1 Hz · 3H
+explanation
+Coupled to the OCH₂
+quartet at δH 4.12.
+classification
+analyte
+entities
+"r-h" (collective)
+context
+Integral relative to
+the acetyl CH₃.
+details
+{"J_Hz": [7.1],
+ "integral_H": 3.02, …}
+A compact summary, with the IDs
+to retrieve the full record
+Ethyl CH₃
+Why is this a triplet?
+It couples to the two OCH₂
+protons next door (J = 7.1 Hz).
+What was the exact integral?
+inspect_report ["h-ch3"]
+→ "integral_H": 3.02
+3.02 H, relative to the
+acetyl CH₃ singlet.
+a
+The researcher makes a selection
+b
+The viewer sends a snapshot
+c
+Snapshot added to context
+Figure 11: Attaching viewer selections as context. (a) The chemist selects an observation in the SpecDeck viewer. (b) The selection
+is added to the chat as context, along with the view that the chemist has open. Only a summary of the observation is sent to the agent,
+with identifiers that the agent can use to retrieve the full record. (c) The chemist can then prompt the agent about the selection, and
+the agent retrieves the full record when it needs more detail.
+19
+
+
+B
+Auditing the analysis
+B.1
+Discussing evidence with the agent
+a
+Click C-6 both diastereotopic H-6 signals light up
+Unknown lactone
+SpecDeck
+×
++
+Selected atom ¹H NMR · C-6
+Why are two peaks highlighted when I
+select this atom?
+C-6 carries two diastereotopic protons, H-6a and
+H-6b. In the rigid cage they sit in different
+environments, so their shifts are distinct (δ 1.31 and
+1.03) and they share a 14.6 Hz geminal coupling.
+Ask a follow-up
+1
+2
+2
+3
+b
+Select a region it is added to the chat as context
+Unknown lactone
+SpecDeck
+×
++
+Selected region ¹H NMR · 1.29–1.49 ppm
+Which signals overlap in this region?
+Four signals fall here: H-6a (δ 1.31), the overlapping
+H-5 and H-13b (δ 1.45 and 1.46), and two impurities,
+BHT tert-butyl (δ 1.38) and grease CH2 (δ 1.36).
+Ask a follow-up
+1
+2
+3
+c
+Follow a link from the chat it opens the view the agent cites
+Unknown lactone
+SpecDeck
+×
++
+Does the mass spectrum support the
+formula?
+Yes. The [M+H]+ ion at m/z 247.1335 matches
+C15H19O3+ (calc. 247.1329, +2.6 ppm), and the
+NH4+, Na+ and K+ adducts agree. See the
+[M+H]+ ion.
+Ask a follow-up
+1
+2
+Figure 12: Discussing evidence with the agent. (a) Selecting an atom highlights its assigned signals in the viewer, and the chemist
+can ask the agent about them. (b) Selecting a region of a spectrum adds it to the chat as context. (c) The agent can cite evidence in
+its response with links that open the relevant view in the viewer. The viewer captures are from the analysis of J-049 by Opus 5.5
+(Appendix G.1).
+20
+
+
+B.2
+Inspecting the evidence for tautomer exchange
+1
+Click C-3
+2
+Evidence by experiment
+NC-04 · #10 → #11
+3
+Opens in ¹H NMR
+4
+Zoom: broad H-3 and shoulder
+Figure 13: Inspecting the evidence for tautomer exchange. (1) The chemist selects an atom in the tautomer scheme drawn by the
+agent. (2) The observations assigned to that atom are listed by experiment. (3) Selecting an observation opens the spectrum in which
+it was recorded, together with the agent’s description of the signal. (4) Zooming in shows the broad H-3 signal and its shoulder,
+which the agent attributed to slow exchange between the two tautomers. The viewer captures are from the analysis of NC-04 by
+Opus 5.5.
+21
+
+
+B.3
+Inspecting the evidence for a revised taxane structure
+1
+Click C-7: evidence by experiment
+2
+Open HMBC: four correlations
+3
+Hover: Me19 and C-7 light up
+4
+Click the card: focus on the cross-peak, read the explanation
+CR04 · #184
+double-click: focus
+Figure 14: Inspecting the evidence for a revised taxane structure. (1) The chemist selects C-7 in the revised structure, and its
+observations are listed by experiment. (2) Selecting HMBC shows the four correlations to C-7. (3) Hovering over an observation
+highlights the atoms assigned to it. (4) Selecting the observation opens the HMBC spectrum, together with the agent’s description of
+the signal. The agent assigned the Me-19 to C-7 cross peak as a three-bond correlation through C-8, which places the hydroxyl
+group at C-7 rather than C-6. The viewer captures are from the analysis of J-053 by Opus 5.5.
+22
+
+
+C
+Structure elucidation
+C.1
+Structures and NMR data for the 66 samples
+NC series · 14 samples
+NC-01
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-02
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-03
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-04
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-05
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-06
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-07
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-08
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-09
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-10
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-11
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-12
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-13
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+NC-14 · mixture
+¹H ¹³C ¹⁹F DEPTQ HSQC HMBC
+ND series · seven isomers of C₉H₁₁NO₂ · 7 samples
+ND-00
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+ND-01
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+ND-02
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+ND-03
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+ND-04 · mixture
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+ND-05 · mixture
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+ND-06
+¹H ¹³C ¹⁹F COSY
+NE series · 14 samples
+NE-01
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-02
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-03
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-04
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-05
+¹H×2 ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-06
+¹H×2 ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-07
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-08
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-09
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-10
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-11
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-12
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-13
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+NE-14
+¹H ¹³C ¹⁹F DEPTQ COSY HSQC HMBC
+agent corrected the expected structure or composition; corrected structure shown
+primary analysis differed; expected structure shown
+mixture: largest component shown
+Figure 15: The 66 samples used to evaluate structure elucidation from NMR data, grouped by series. One structure is shown for each sample, with
+the NMR experiments provided to the agent listed beneath its label. Triangles mark the seven samples in which the agent corrected the expected
+structure or composition, and squares mark the three samples in which the primary analysis by Opus 5.5 differed from the expected structure. The
+NC, ND, and NE samples are commercial compounds, with NMR and MS data acquired for this work. Continued on the next page.
+23
+
+
+ASH series · 3 samples
+ASH-001
+¹H ¹³C HSQC HMBC
+ASH-002
+¹H ¹³C HSQC HMBC
+ASH-003
+¹H ¹³C HSQC HMBC
+PW series · 16 samples
+PW-004
+¹H×3 ¹³C×2 COSY HSQC
+PW-005
+¹H×3 ¹³C×2 COSY HSQC
+PW-006
+¹H×4 ¹³C COSY HSQC
+PW-007
+¹H×2 ¹³C COSY HSQC
+PW-008
+¹H ¹³C COSY HSQC
+PW-009
+¹H×2 ¹³C×2 COSY×2 HSQC×2
+PW-010
+¹H ¹³C COSY HSQC
+PW-011
+¹H ¹³C COSY HSQC
+PW-012
+¹H×2 ¹³C COSY HSQC
+PW-055
+¹H ¹³C
+PW-056
+¹H ¹³C
+PW-057
+¹H ¹³C
+PW-059
+¹H ¹³C
+PW-060
+¹H×3
+PW-061
+¹H ¹³C
+PW-062
+¹H×2 ¹³C
+AJK series · five intermediates of one synthesis · 5 samples
+AJK-068
+¹H ¹³C COSY HSQC HMBC
+AJK-069
+¹H×2 ¹³C COSY HSQC×2 HMBC
+AJK-070
+¹H ¹³C COSY HSQC×2 HMBC×2
+AJK-071
+¹H ¹³C COSY HSQC HMBC
+AJK-072
+¹H ¹³C COSY HSQC HMBC
+J series · 7 samples
+J-048
+¹H ¹³C COSY HSQC
+J-049
+¹H ¹³C COSY HSQC HMBC NOESY
+J-050
+¹H ¹³C COSY HSQC HMBC NOESY
+J-051
+¹H ¹³C COSY HSQC HMBC NOESY
+J-052
+¹H×2 ¹³C COSY HSQC×2 HMBC
+J-053
+¹H×2 ¹³C COSY HSQC HMBC NOESY
+J-054
+¹H ¹³C COSY HSQC HMBC
+agent corrected the expected structure or composition; corrected structure shown
+primary analysis differed; expected structure shown
+mixture: largest component shown
+Figure 15: (Continued.) The three ASH compounds are reported for the first time. Ten of the PW samples, all five AJK samples, and six of the
+seven J samples were reported previously [47, 52, 53, 68–72]. The raw NMR data for these compounds were not released with the publications.
+24
+
+
+C.2
+Structures corrected by the agent
+Expected
+From the agent's analysis of the NMR data
+NC-01
+Catalogue error:
+fluorine is at C-4, not
+C-6
+NC-08
+Catalogue error: a
+different compound
+PW-010
+N-methylpyridone, not
+independently verified.
+Likely a side product of
+the demethylation of
+PW-009
+J-053
+Hydroxyl at C-7, not C-6
+NC-14
+Two components of
+similar amount
+pyrimidinone, about 53%
+chloropyrimidine, about 47%
+ND-04
+Mixture; the expected
+amine was not detected
+imine, major
+aldehyde
+secondary amide
+and 2 more
+ND-05
+Mixture; little of the
+expected amine
+secondary amine
+amide
+formamide
+and 3 more
+Figure 16: Seven cases in which the agent corrected our understanding of the sample. (NC-01) The incorrect fluorine regioisomer had been recorded
+in our catalogue. (NC-08) An incorrect compound identifier had been recorded in our catalogue. (PW-010) The NMR data were recovered from a
+previous project. The spectra show a clear N-methyl signal, which the expected structure does not have. We believe that this compound is a side
+product of the demethylation of PW-009 with TMSCl and NaI [68], and that it was isolated but not documented. This has not been independently
+verified. (J-053) The taxane structure reported in a 2017 thesis [47] had been incorrectly assigned and was revised. (NC-14) Approximately half
+of the compound had hydrolysed to the pyrimidinone. (ND-04) The compound was purchased as a primary amine, but none of the amine was
+detected, and a mixture of at least five compounds was observed instead. (ND-05) The compound was purchased as a primary amine, but a mixture
+of at least five compounds was observed, containing approximately 2% of the amine. This mixture has not been independently verified.
+25
+
+
+C.3
+Structures not fully recovered by Opus 5.5 or Astra 6.2
+Accepted structure
+Proposed by Opus 5.5
+Proposed by Astra 6.2
+AJK-070
+Different structure
+Regioisomer: vinyl and chlorine exchanged
+Different structure
+An oxazinone; heteroatoms stated as provisional
+PW-004
+Different structure
+N-oxide oxygen missing
+Different structure
+N-oxide oxygen missing and bromine for chlorine; stated
+as provisional
+J-052
+Different structure
+Opposite configuration at C-7; stated as tentative
+Incomplete
+No configuration assigned; C-7 stated as unresolved
+AJK-071
+Matches
+Chlorine inferred from shifts
+Different structure
+An oxazinone; stated as provisional
+AJK-072
+Matches
+Chlorine inferred from shifts
+Incomplete
+Two substituents left open; the accepted ones named as
+one possibility
+J-048
+Matches
+Incomplete
+Ring closures left open; the accepted connectivity
+listed as one of two alternatives
+J-051
+Matches
+Incomplete
+One stereocentre left open
+ND-05
+largest component of a mixture
+Matches
+Mixture; three components named, one major amine not
+identified
+Incomplete
+Mixture; one minor component named, the rest left open
+Figure 17: Eight samples in which Opus 5.5 or Astra 6.2 did not fully recover the accepted structure from the NMR data. A match required the
+correct relative configuration at every stereocentre. Opus 5.5 proposed a different structure for three samples. Astra 6.2 proposed a different
+structure for three samples and an incomplete structure for five, with question marks denoting the positions it left open. In nine of the eleven
+proposals that did not match, the agent stated that the assignment was tentative or provisional, or left the uncertain positions open.
+26
+
+
+C.4
+Reassigning relative stereochemistry from a hydrogen-bonded hydroxyl and a W-type coupling (J-052)
+a Candidates the four relative configurations considered
+revised structure on the left
+b ¹H NMR hydroxyl proton at δ 5.52
+c HMBC H-6 to 7-CH₃ is weak
+d HMBC H-7a to 7-CH₃ is strong
+e COSY W-type coupling
+f
+3D models revised (left) and previous (right) epimers
+W path in teal
+Figure 18: Reassignment of the relative stereochemistry of J-052 [72] by Opus 5.5 in SpecDeck. A new agent was given the NMR
+data and the original report, in which C-7 had been assigned tentatively. (a) The four relative configurations considered by the agent.
+(b) The hydrogen-bonded hydroxyl proton. (c,d) HMBC correlations to the 7-methyl group. (e) The W-type coupling in the COSY
+spectrum. (f) Models of the revised and previous epimers, rendered by the agent. NOE data were not provided to the agent, and we
+later found the predicted NOE cross peaks in a withheld NOESY spectrum.
+27
+
+
+C.5
+Resolving an unexpected mixture (ND-04)
+a
+Components
+b
+Proposed origin (hypothesis)
+c
+¹H NMR (400 MHz, DMSO-d6)
+d
+¹³C{¹H} NMR (101 MHz, DMSO-d6)
+e
+DEPTQ
+f
+COSY
+g
+HSQC (multiplicity-edited)
+h
+HMBC
+Figure 19: Resolving an unexpected mixture (ND-04) by Opus 5.5 in SpecDeck. The agent was given NMR data and the formula C9H11NO2 for a
+single compound, and recognised that the expected amine was absent. (a) The components identified by the agent. (b) The proposed origin of the
+mixture. (c–h) The 1H, 13C, DEPTQ, COSY, HSQC, and HMBC spectra, annotated by the agent.
+28
+
+
+C.6
+Spiro-lactone structure and relative stereochemistry (J-051)
+a
+Molecule and report summary
+b
+¹H NMR
+c
+¹³C{¹H} NMR
+d
+COSY
+e
+Edited HSQC
+f
+HMBC
+g
+NOESY
+Figure 20: Structure elucidation and assignment of a spiro-lactone (J-051) [71] by Opus 5.5 in SpecDeck. The agent was given six
+NMR spectra, without a molecular formula. (a) The proposed structure and the agent’s report summary. (b–g) The 1H, 13C, COSY,
+HSQC, HMBC, and NOESY spectra, annotated by the agent. The relative configuration at all three stereocentres agreed with the
+reference. Absolute configuration was not established.
+29
+
+
+C.7
+Guaiane structure and relative stereochemistry (J-050)
+a
+Molecule and report summary
+b
+¹H NMR (600 MHz)
+c
+¹³C{¹H} NMR (151 MHz)
+d
+¹³C NMR · C-5 and its O–D isotopologue
+e
+HSQC (multiplicity-edited)
+f
+HMBC
+g
+NOESY
+Figure 21: Structure elucidation and assignment of a guaiane (J-050) [70] by Opus 5.5 in SpecDeck. The agent was given six NMR
+spectra, without a molecular formula. (a) The proposed structure and the agent’s report summary. (b,c) The 1H and 13C spectra. (d)
+The C-5 signal, with a second line 0.12 ppm upfield that the agent assigned to the O–D isotopologue. (e–g) The HSQC, HMBC,
+and NOESY spectra. The relative configuration at all four stereocentres agreed with the reference. Absolute configuration was not
+established.
+30
+
+
+C.8
+Reassigning the fluorine position in an isoindolinone (NC-01)
+a
+Structures and report summary
+b
+C–F coupling across the ring added by the authors, not a SpecDeck view
+4
+5
+3a
+6
+7a
+3
+7
+1
+248.7
+19.5
+18.5
+6.5
+4.8
+singlet
+3.4
+2.4
+n
+carbon C-n
+J(C,F) in Hz, as recorded by the agent
+¹³C signals, offset from the centre of each signal
+C-4
+¹J 248.7 Hz
+window ±160 Hz
+C-5
+²J 19.5 Hz
+others ±14 Hz
+C-3a
+²J 18.5 Hz
+C-6
+³J 6.5 Hz
+C-7a
+³J 4.8 Hz
+C-3
+³J singlet
+C-7
+⁴J 3.4 Hz
+C-1
+⁴J 2.4 Hz
+-10
+0
++10 Hz
+c
+Key evidence · DEPTQ (C–F doublets)
+d
+Key evidence · ¹⁹F multiplet
+e
+Key evidence · HMBC from H-3
+f
+Key evidence · HMBC from ArH
+Figure 22: Reassigning the fluorine position in an isoindolinone (NC-01) by Opus 5.5 in SpecDeck. The agent was given six NMR
+spectra and the structure that we had expected. (a) The supplied 6-fluoro structure, the revised 4-fluoro structure, and the agent’s
+report summary. (b) Carbon–fluorine coupling constants recorded by the agent, drawn by the authors from its observations. (c) The
+DEPTQ spectrum, in which one of the two carbons ortho to fluorine is quaternary. (d) The 1H-coupled 19F signal, with a single
+ortho H–F coupling. (e,f) HMBC correlations from the CH2 protons and from the aromatic protons.
+31
+
+
+D
+Gallery of analytical observations
+D.1
+Proton multiplets
+a
+H-4′/7′
+H-5′/6′
+7.85
+7.90
+7.95
+ppm
+Phthaloyl AA′BB′ multiplet
+(H-4′/7′, H-5′/6′)
+δ 7.94–7.84 · m · 4.2 H
+Symmetric second-order AA′BB′
+pattern of an o-disubstituted
+benzene with C2 symmetry. HSQC
+resolves the halves: H-4′/7′ δ 7.91
+(δC 123.4) and H-5′/6′ δ 7.87 (δC
+134.7).
+b
+H-5
+H-6
+H-7
+7.1
+7.2
+7.3
+ppm
+H-5/H-5′ + H-6/H-6′
+(overlapped)
+δ 7.24–7.32 · m · 4.0H
+Strongly coupled ABC system with
+H-7. A three-spin fit reproduces
+all lines (rms 0.03 Hz).
+c
+17.1
+10.4
+5.8
+6.00
+6.02
+6.04
+6.06
+ppm
+H2' · allyl CH=
+δ 6.03 · ddd · J = 17.1, 10.4, 5.8
+Hz · 1H
+Couples to both terminal H3'
+protons and to H1' (5.8 Hz).
+d
+8.3
+7.5
+4.3 H–F
+7.04
+7.06
+7.08
+ppm
+H5
+δ 7.07 · ddd · J = 8.3, 7.5, 4.3
+(H–F) Hz · 1.05 H
+Pseudo-td: two ortho H–H
+couplings plus a ⁴J(H,F) of 4.3 Hz,
+which matches the 4.4 Hz ¹⁹F
+splitting.
+e
+11.4
+5.3
+⁴J 1.8
+3.44
+3.46
+3.48
+ppm
+H-9syn · one-carbon bridge
+CH2
+δH 3.45 · ddd, J = 11.4, 5.3, 1.8
+Hz · 1.0H
+11.4 Hz geminal to H-9anti; 5.3 Hz
+to H-6 (H6–C6–C9–H dihedral ≈
+−40° in MMFF model); 1.8 Hz
+long-range (W-type) coupling.
+f
+×6
+major
+minor
+7.5
+7.6
+7.7
+7.8
+ppm
+NH of minor carbamate
+rotamer (proposed)
+δH 7.460 · d, J ≈ 7.5 Hz · 0.13 H
+NH integrals 0.83 + 0.13 = 0.96 H (≈
+86:14); COSY to Hα ≈ 4.22.
+Consistent with slow C–N
+rotation of the Cbz carbamate. An
+NH-containing impurity is not
+excluded without VT or EXSY
+data.
+g
+12.2 ×3
+5.0
+1.40
+1.45
+ppm
+H-5ax · axial CH₂ proton (qd) +
+β-pinene H-7 doublet
+δ 1.42 · qd, J ≈ 12.2 (×3), 5.0 Hz
+(8 lines fit to ±0.2 Hz) · 1.25
+incl. β-pinene d (J 9.6 Hz)
+Three ≈12 Hz couplings (geminal,
+H-4ax, H-6ax) and one ≈5 Hz
+(H-6eq): H-5 is axial with axial
+neighbours on both sides,
+confirming the H-4ax / equatorial
+CMe₂Br half-chair. Two extra
+lines at 714.1 and 704.5 Hz form a
+9.6 Hz doublet at δ 1.418 assigned
+to β-pinene H-7.
+h
+8.1
+6.91
+6.92
+6.93
+ppm
+H-5 · ring CH doublet with
+resolved CH₃ fine structure
+δ 6.921 · d, ³J = 8.13 Hz · fine
+splitting ≈ 0.5–0.65 Hz · 1.00
+rel. (reference)
+³J = 8.13 Hz is a vicinal β–γ ring
+coupling (pyridine ³J(3,4) ≈ 7.5–8.5
+Hz; ³J(2,3) ≈ 4.5–5.5 Hz), so this
+CH is not α to N. The partially
+resolved fine structure fits two
+small CH₃ couplings (≈0.65 and 0.47
+Hz), as expected for H-5 ortho to
+6-CH₃ and para to 2-CH₃.
+Lineshape-model values; signs and
+individual pairings unresolved.
+Figure 23: Complex proton multiplets annotated by Opus 5.5 in SpecDeck. Each panel shows a SpecDeck view of the original
+spectrum with the agent’s annotation, adapted for publication. (a) A phthaloyl AA′BB′ system. (b) A three-spin ABC system. (c)
+An allyl CH ddd. (d) A ddd with long-range H–F coupling. (e) A ddd with a long-range W-type coupling. (f) NH signals attributed
+to carbamate rotamers. (g) An axial H-5 qd overlapping a β-pinene doublet. (h) An H-5 doublet with partially resolved methyl fine
+structure.
+32
+
+
+D.2
+Impurities
+unassigned
+impurity
+analyte
+a
+Aldehyde and its oxidation product assigned and auditable
+ND-03 · ¹³C
+b
+Residual alkylating agent identified and measured
+ASH-003 · ¹H · #74
+c
+Impurity traced across multiple techniques
+BW25 · ¹H, IR · #39, #40
+Figure 24: Impurities identified by Opus 5.5 in SpecDeck. (a) In ND-03, the agent assigned the carboxylic acid formed by oxidation
+of the aldehyde, at approximately 0.28 equiv. (b) In ASH-003, it identified residual TMS-propargyl bromide, the alkylating agent
+used in the synthesis, at approximately 0.13 equiv. (c) In the product of a geraniol epoxidation, the agent measured residual ethyl
+acetate at 0.21 equiv from its 1H quartet and matched it to an ester carbonyl band at 1742 cm−1 in the IR spectrum.
+33
+
+
+D.3
+Experimental artefacts
+a HMBC ¹J leakage
+NC-13
+b HMBC residual ¹J doublet
+NC-10
+c DEPTQ-135 ≡CH inverted by ¹J mismatch
+NC-13
+d HMBC folded peak
+BW07
+e ¹H NMR shim sidebands
+NE-08
+f
+¹⁹F NMR FID truncation wiggles
+NC-11
+g LC–MS detector saturation: ringing
+NC-07
+h LC–MS detector saturation: inflated M+2
+NC-12
+Figure 25: Experimental artefacts identified by Opus 5.5 in SpecDeck. (a) One-bond leakage in an HMBC spectrum. (b) A residual
+one-bond doublet in an HMBC spectrum. (c) An alkyne CH signal inverted in a DEPTQ-135 spectrum by a one-bond coupling
+mismatch. (d) A folded ketone correlation in an HMBC spectrum. (e) Shim sidebands in a 1H spectrum. (f) Truncation wiggles in a
+19F spectrum. (g) Ringing caused by detector saturation in LC–MS. (h) An inflated M+2 signal caused by detector saturation in
+LC–MS.
+34
+
+
+D.4
+LC–MS
+a LC–MS peak at 2.28 min shows a chlorine pattern
+BW22
+b Extracted-ion chromatograms ³⁵Cl and ³⁷Cl ions co-elute
+BW22
+c MS apex saturation hides the chlorine isotope pattern
+BW22
+d MS tail ³⁵Cl/³⁷Cl isotopologue pattern shows one chlorine
+BW22
+e MS apex saturation shifts the measured mass by +14 ppm
+BW22
+f
+MS fragment places chlorine on the ring
+BW22
+Figure 26: LC–MS analysis of ethyl 2-chloropyrimidine-5-carboxylate by Opus 5.5 in SpecDeck. (a) Total-ion and base-peak
+chromatograms. (b) Co-eluting extracted-ion chromatograms of the 35Cl and 37Cl ions. (c) An inflated M+2 signal caused by
+detector saturation at the peak apex. (d) A one-chlorine isotope pattern identified in the tail of the peak. (e) A shift in the measured
+mass caused by detector saturation at the peak apex. (f) An in-source fragment that places chlorine on the ring.
+35
+
+
+D.5
+MS fragmentation
+MS fragments trace stepwise loss of the Boc group
+−C4​H8​
+−CO2​
+Figure 27: MS fragmentation of tert-butyl 3-ethynylpiperidine-1-carboxylate assigned by Opus 5.5 in SpecDeck. Each view shows
+the same mass spectrum with a different ion selected. (Left) The protonated molecule. (Centre) The ion formed by loss of isobutene
+from the Boc group. (Right) The ion formed by further loss of CO2.
+D.6
+Infrared (organic)
+a  Stage 01: free boronic acid
+b  Stage 02: dehydrated boroxine
+Figure 28: Infrared analysis of a Suzuki coupling by Opus 5.5 in SpecDeck. (a) The O–H stretch of the phenylboronic acid starting
+material. (b) The B–O ring stretch of triphenylboroxine, formed by dehydration of the boronic acid, in the crude product.
+36
+
+
+D.7
+Infrared (inorganic)
+a  New band after oxygen treatment
+b  No distinct peroxo stretch
+Figure 29: Infrared analysis of the oxygenation of Co(salen) by Opus 5.5 in SpecDeck. (a) A new band in the oxygen-treated solid,
+assigned to the S=O stretch of O-bound DMSO. (b) The region of the peroxo O–O stretch, in which no distinct band was observed.
+37
+
+
+D.8
+Supplied images
+a
+Lab worksheet wrong starting material spotted and yield recomputed
+BW41 · worksheet 198
+b
+HRMS printout reported calculated mass taken from the wrong formula
+BW14 · source printout
+Figure 30: Supplied images analysed by Opus 5.5 in SpecDeck. (a) A laboratory worksheet, in which the agent identified that the
+wrong starting material had been drawn and recalculated the yield using the corrected structure. (b) An HRMS printout, in which the
+agent identified that the calculated mass had been taken from the wrong formula.
+38
+
+
+D.9
+Optical rotation
+Figure 31: Optical rotation of the product of a Sharpless epoxidation of geraniol, analysed by Opus 5.5 in SpecDeck. The agent calculated the
+specific rotation from the recorded rotation and concentration, and noted that its sign is consistent with the expected (2S,3S)-epoxide.
+D.10
+Magnetic susceptibility
+Figure 32: Magnetic susceptibility of Co(salen) and the oxygen-treated solid, analysed by Opus 5.5 in SpecDeck. The agent found that the treated
+solid has fewer unpaired electrons per cobalt than Co(salen) but is not diamagnetic, and proposed a mixture of diamagnetic Co(III) and remaining
+paramagnetic sites.
+39
+
+
+D.11
+UV–visible spectroscopy
+a  Visible absorption and dilution agreement
+b  Weak near-infrared absorption
+Figure 33: UV–visible spectroscopy of [Fe(bpy)3]2+ across a dilution series, analysed by Opus 5.5 in SpecDeck. (a) The metal-to-ligand
+charge-transfer band, with a molar absorptivity that agrees across the dilution series. (b) A weak near-infrared absorption that scales with
+concentration, tentatively assigned to a spin-forbidden d–d transition.
+40
+
+
+D.12
+Cyclic voltammetry
+a  Ligand-centred reduction
+b  Metal-centred reduction
+Figure 34: Cyclic voltammetry of tris(bipyridine) complexes, analysed by Opus 5.5 in SpecDeck. (a) The first reduction of [Fe(bpy)3]2+,
+assigned to the bipyridine ligand because its separation from the next reduction matches that of the ruthenium complex. (b) The first reduction of
+[Co(bpy)3]2+, assigned to Co(II)/Co(I) because it occurs at a more positive potential than the first ligand reduction of the iron and ruthenium
+complexes.
+D.13
+Powder X-ray diffraction
+a  PXRD: changing basal reflections
+b  Reference layers: halide-dependent spacing
+Figure 35: Powder X-ray diffraction of copper hydroxyacetate and its halide-treated products, analysed by Opus 5.5 in SpecDeck. (a) Basal
+reflections that move to lower angle from the chloride to the bromide to the iodide product, indicating an increasing layer spacing. (b) Reference
+layer structures rendered by the agent from published CIFs [73, 74], in which the spacing increases in the same order.
+41
+
+
+D.14
+Single-crystal X-ray diffraction
+a Supplied crystal diffraction data
+instrument + operator
+agent starts here
+crystal + X-rays
+Mo Kα, λ 0.71073 Å
+recorded, partly tested
+detector frames
+not supplied
+integration, scaling
+history unknown
+Cobipy.hkl
+   2   0   0   60.29    2.90
+  -2   0   0   58.49    2.80
+  -2   0   0   62.29    2.80
+  -4   0   0   69.39    3.30
+69 739 reflections · h k l I σ · to 0.70 Å
+Cobipy.ins
+CELL 0.71073 17.8874 13.0315 18.3178 90 94.482 90
+LATT 2
+SYMM 0.5-X,+Y,-Z
+SFAC C H Co F N O S
+cell · I2/a assumed · elements · no atoms
+no frames · no coordinates · no SHELX
+b Patterson v = 0 (Harker plane)
+c Patterson w = 0 (Harker line)
+d Fo map — bpy A plane
+e Fo map — NTf₂⁻ plane
+f
+Observed and calculated intensities
+g Refined structure (50% ellipsoids)
+Figure 36: Solution and refinement of a crystal structure from integrated reflections by Opus 5.5 in SpecDeck. The agent was given
+69,739 integrated reflections for the cobalt bipyridine complex of Appendix F.6, together with the unit cell, symmetry, and elements
+but no atoms. The agent wrote its own code to solve and refine the structure. (a) The data supplied. (b,c) Patterson maps locating
+cobalt on a twofold axis. (d,e) Electron-density maps through a bipyridine ligand and an NTf2 anion. (f) Observed against calculated
+intensities for the final model. (g) The refined structure, identified by the agent as [Co(bpy)3](NTf2)2 rather than the triflate implied
+by the context supplied to the agent.
+42
+
+
+E
+Images rendered by the agents
+E.1
+Images rendered during the analysis of NMR data
+a
+AJK-072 · ¹H and ¹³C overviews, reprocessed from the raw data
+b
+AJK-071 · eight ¹H multiplets at full resolution
+c
+NC-12 · low-level view to find minor ¹H signals
+d
+NC-10 · HSQC, aromatic region
+e
+NE-10 · AA′BB′ spin simulation, fit and residual
+f
+ND-01 · four-spin simulation, fit and residual
+Figure 37: Images rendered by Opus 5.5 during the analysis of NMR data. The agents created these images for their own inspection
+and did not include them in their final reports. (a) 1H and 13C spectra reprocessed from the raw data. (b) Eight 1H multiplets at full
+resolution. (c) A low-level view of a 1H spectrum, used to find minor signals. (d) The aromatic region of an HSQC spectrum. (e) A
+spin simulation of an AA′BB′ system, with the fit and residual. (f) A four-spin simulation, with the fit and residual.
+43
+
+
+F
+Analysis across experiments and reaction stages
+F.1
+Reconstructing a synthetic route from unlabelled NMR spectra
+a
+Reaction scheme (proposed conditions)
+b
+Compound 3 · HMBC · 500 MHz
+c
+Compound 5 · ¹H NMR · 600 MHz
+d
+Compound 5 · ¹³C NMR · 151 MHz
+e
+Compound 5 · HMBC · 600 MHz
+Figure 38: Reconstruction of a synthetic route [52] from blinded NMR spectra by Opus 5.5 in SpecDeck. The agent was given 36
+NMR spectra without being told which spectra belonged to each compound. (a) The reaction scheme drawn by the agent. Structures
+2–6 and their order were assigned from the spectra; the starting aldehyde 1, reagents, and conditions are the agent’s proposals. (b)
+The HMBC spectrum of 3, which places the vinyl group next to the carbinol. (c,d) The 1H and 13C spectra of 5. (e) The HMBC
+spectrum of 5, which supports the crossed [2+2] product.
+44
+
+
+F.2
+Analysing the same route with preparation records
+a
+Reaction sequence
+b
+197: preparation stages
+c
+200: preparation stages
+d
+200: testing the straight alternative
+e
+200 → 201: ¹H symmetry
+f
+200 → 201: ¹³C symmetry
+g
+201: distinct methylene groups
+Figure 39: Analysis of a synthetic route [52] using the preparation records by Opus 5.5 in SpecDeck. The agent was given the same 36 NMR
+spectra as in Appendix F.1, grouped into five samples, together with the preparation records and proposed structures. (a) The reaction sequence.
+(b,c) Crude, column, and service 1H spectra of 197 and 200. (d) HMBC correlations that rule out the straight [2+2] product. (e,f) The loss of
+symmetry from 200 to 201 in the 1H and 13C spectra. (g) The HSQC spectrum of 201, with two distinct methylene carbons.
+45
+
+
+F.3
+Internal probes of sample conditions in the tautomer study
+a
+Exp 2 · full ¹H spectrum
+tert-butyl
+b
+Exp 2 · 3.1–3.8 ppm
+×11
+H-6
+water
+methanol
+c
+Exp 2 · methanol CH₃
+×1,361
+methanol CH₃
+d
+Methanol CH3 · OH-exchange probe
+e
+Water signal across tubes
+f
+Pyrazole N–H across tubes
+g
+Proposed catalysed mechanism
+fast-exchange report
+h
+k_ex vs concentration
+fast-exchange report
+Figure 40: Internal probes of sample conditions in the tautomer study (NC-04) by Opus 5.5 in SpecDeck. In follow-up analyses,
+new agents were given the 34 NMR spectra and asked which signals report on the conditions in each sample, and why one sample
+exchanged faster. (a–c) The 1H spectrum of one sample, enlarged in two steps to show the methanol signal. (d–f) The methanol,
+water, and N–H signals across seven samples. (g) The mechanism proposed for the faster exchange. (h) Exchange rate against
+relative concentration. The labels and enlargement factors in a–c were added by the authors.
+46
+
+
+F.4
+Benzoin reduction and acetonide formation
+a Reaction scheme benzoin → meso-hydrobenzoin → cis-acetonide
+GI01
+b IR ketone C=O at 1679 cm⁻¹
+starting material
+c IR the C=O band is gone
+after NaBH₄
+d IR CMe₂ bending doublet
+after FeCl₃, acetone
+e ¹H NMR crude product, 0.60 equiv meso-diol unreacted
+earlier sample
+f
+¹H NMR cleaner product, two CH₃ singlets ⇒ cis-acetonide
+later sample
+Figure 41: Benzoin reduction and acetonide formation, analysed by Opus 5.5 in SpecDeck. The agent was given IR spectra, 1H
+NMR data, and laboratory records for each stage, with the intended structures but no stereochemistry. (a) The reaction scheme, in
+which the agent assigned the diol as meso-hydrobenzoin and the acetonide as the cis isomer. (b,c) The benzoin carbonyl stretch,
+which disappears after reduction. (d) The bending doublet of the acetonide gem-dimethyl group. (e) The 1H spectrum of an earlier
+sample, containing unreacted diol. (f) The 1H spectrum of a later sample, in which two methyl singlets indicate the cis-acetonide.
+47
+
+
+F.5
+Pyrrole formation and ring expansion
+a Reaction scheme 2,5-hexanedione → 2,5-dimethylpyrrole → 3-chloro-2,6-dimethylpyridine
+GI04
+b IR N–H stretch at 3357 cm⁻¹
+stage 1 · intermediate
+c IR the N–H band is gone
+stage 2 · product
+d IR new ring C–H band at 816 cm⁻¹
+stages compared
+e ¹H NMR two ring doublets, ³J = 8.1 Hz
+stage 2 · product
+f
+¹H NMR CHCl₂ singlet of a proposed by-product
+stage 2 · product, enlarged
+Figure 42: Pyrrole formation and ring expansion, analysed by Opus 5.5 in SpecDeck. The agent was given IR spectra of both stages,
+a 1H NMR spectrum of the product, and laboratory records, with the intended structures. (a) The reaction scheme, in which the
+agent assigned the product as 3-chloro-2,6-dimethylpyridine and proposed a side reaction that forms the by-product in f. (b,c) The
+pyrrole N–H stretch, which disappears after ring expansion. (d) A new ring C–H band in the product. (e) Two ring doublets in the
+1H spectrum, from adjacent ring hydrogens. (f) The CHCl2 singlet of a proposed by-product.
+48
+
+
+F.6
+Electronic structure of tris(bipyridine) complexes
+a Complexes  one ligand set, three metal centres
+BIPY-INTEGRATED01
+b IR  
+c UV–vis  MLCT bands for Fe (520 nm) and Ru (451 nm); only weak d–d bands for Co
+d Cyclic voltammetry  oxidation potential Co ≪ Fe < Ru
+Figure 43: Electronic structure of tris(bipyridine) complexes of iron, ruthenium, and cobalt, analysed by Opus 5.5 in SpecDeck. The agent was
+given IR, UV–visible, cyclic voltammetry, magnetic susceptibility, elemental analysis, and diffraction data, with the preparation records, and asked
+to explain the composition, electronic structure, and reactivity of the complexes. (a) The complexes. (b–d) The Fe, Ru, and Co complexes from left
+to right. (b) IR bands of the coordinated bipyridine. (c) Metal-to-ligand charge-transfer bands for Fe and Ru, and a weak d–d band for Co. (d)
+Cyclic voltammograms, in which the oxidation potential increases from Co to Fe to Ru. The crystal structure of the cobalt complex is shown in
+Appendix D.14.
+49
+
+
+G
+Agent-generated reports
+G.1
+Characterising a pentacyclic lactone from NMR and HRMS data (J-049)
+The following four-page report was generated by Opus 5.5 (high effort) in Claude Code 2.1.309, in an isolated session without web
+search, with access only to the supplied data and SpecDeck.
+The supplied data comprised 1H NMR, 13C NMR, COSY, edited HSQC, HMBC, and NOESY datasets (C6D6; Bruker raw and
+processed data), and high-resolution mass spectrometry data. The report is reproduced as generated. The conversation in Figure 2 is
+illustrative and is not a transcript of this run.
+Run metric
+Recorded value
+Date
+29 October 2026
+Elapsed wall-clock time
+69.1 minutes
+Input tokens (total)
+37,460,261
+Cache-read
+37,018,661
+Cache-creation
+441,342
+Uncached
+258
+Output tokens (total)
+182,515
+Including thinking tokens
+82,937
+Cost reported by Claude Code
+$14.59
+Token counts and cost are the totals reported by Claude Code for all model calls in the session. The cost is an estimate, not an actual subscription
+charge.
+Exact scientific prompt
+Do a comprehensive structure elucidation of this sample using the supplied NMR and mass spectrometry
+data. Determine the structure of the principal analyte independently and make the fullest assignments
+supported by the evidence, noting any uncertainty or additional components if present.
+Save an annotated SpecDeck report linking the assignments and structural conclusions to the relevant
+evidence. Then use the SpecDeck scientific PDF report skill, following its single-compound
+characterisation-report guidance, to present the proposed structure, assignments, supporting spectra
+and reasoning.
+Determine the relative stereochemistry wherever the data support it, linking each stereochemical
+conclusion to its evidence and clearly identifying unresolved stereochemical relationships.
+50
+
+
+SpecDeck
+CHARACTERISATION REPORT
+|
+1
+CHARACTERISATION REPORT · SUPPLIED C₆D₆ SAMPLE
+Characterisation of hydroxy lactone 1 (C₁₅H₁₈O₃)
+Hydroxy lactone 1 (C₁₅H₁₈O₃). ¹H NMR (700 MHz, C₆D₆) δ 5.95 (d, J = 5.5 Hz, 1H, H-3), 5.35 (d, J = 5.5 Hz, 
+1H, H-2), 4.10 (dd, J = 3.8, 1.3 Hz, 1H, H-8), 2.02 (qdd, J = 10.9, 7.5, 6.8 Hz, 1H, H-10), 1.85 (d, J = 11.7 
+Hz, 1H, H-13a), 1.77 (br s, 1H, 7-OH), 1.73 (ddd, J = 14.5, 7.4, 3.9 Hz, 1H, H-9a), 1.46 (d, J = 11.7 Hz, 1H, 
+H-13b), 1.45 (d, J = 4.9 Hz, 1H, H-5), 1.31 (dd, J = 14.6, 4.8 Hz, 1H, H-6a), 1.03 (d, J = 14.6 Hz, 1H, H-6b), 
+0.94 – 0.90 (m, 1H, H-9b), 0.91 (s, 3H, H₃-14), 0.63 (d, J = 6.9 Hz, 3H, H₃-15). ¹³C NMR (176 MHz, C₆D₆) δ 
+174.94 (C-12), 145.36 (C-3), 130.78 (C-2), 88.96 (C-7), 84.95 (C-8), 72.01 (C-1), 63.12 (C-5), 59.86 (C-11), 55.05 
+(C-4), 34.72 (C-13), 33.54 (C-9), 30.01 (C-6), 27.51 (C-10), 18.11 (C-15), 15.85 (C-14). HRMS (positive ion) m/z: 
+[M+H]⁺ calcd for C₁₅H₁₉O₃⁺ 247.1329; found 247.1335.
+Fig. 1 | Proposed structure of 1, relative configuration. Locants 1–15 are an arbitrary report numbering (no parent skeleton was assigned). Wedges show the 
+relative configuration rel-(1S,4R,5R,7R,8S,10S,11R); “or1” marks one stereo group of unknown absolute configuration. The cage is drawn as a perspective pro­
+jection of the MMFF94 geometry, so one bond crossing (C-11–C-13 over C-5–C-6) is unavoidable.
+1 Summary
+The principal analyte, 1, is a pentacyclic sesquiterpenoid-type γ-
+lactone, C₁₅H₁₈O₃ (Fig.  1). It contains a norbornene, a tertiary 
+alcohol at C-7, a lactone closed onto C-8, and methyl groups on 
+quaternary C-4 and on C-10. HRMS ([M+H]⁺ m/z 247.1335, +2.6 
+ppm; Table 2) fixes the formula. All 15 carbons and 18 protons are 
+assigned from ¹H, ¹³C, edited HSQC, COSY, HMBC and NOESY data 
+(Table 1, Fig. 2, Fig. 3). The ring system permits only one configu­
+ration of the six ring-fusion stereocentres. The remaining centre, 
+C-10, is assigned from its coupling pattern, so the complete rel­
+ative configuration is established; the absolute configuration is 
+not. Diethyl ether (≈0.12 mol equiv) is the main impurity; ethyl 
+acetate, BHT and probably acetone (each ≤3 mol%), grease, a 
+hydrocarbon, water and several unidentified trace species (each 
+≤2%) are also present.
+2 How the structure was established
+2.1 Counting the parts
+The well-resolved alkene doublet H-3 (δ 5.95, 1H) was used as the 
+integral reference (Fig. 2). Fourteen analyte signal groups account 
+for 18 protons: two alkene CH, one O–CH (H-8, δ 4.10), one 
+aliphatic CH (H-10), five resolved methylene protons, one methyl 
+singlet (H₃-14), one methyl doublet (H₃-15), and H-5, H-13b and 
+H-9b under neighbouring signals (Fig. 4). The broad 1H singlet 
+2
+4
+6
+¹H (ppm)
+C₆HD₅
+3
+2
+8
+Et₂O
+5, 6, 9a, 10, 13, OH
+14, 9b
+15
+H₂O
+Fig. 2 | ¹H NMR spectrum of the sample (700 MHz, C₆D₆), full range. Dia­
+monds mark analyte (teal) and solvent/impurity (red) observations saved in 
+SpecDeck. The vertical scale clips C₆HD₅, H₃-14 and H₃-15; aliphatic signals 
+are expanded in Fig. 4.
+at δ 1.77 has no HSQC partner. Its positive NOESY cross-peak to 
+water (δ 0.49), which is a chemical-exchange signature, identifies 
+it as an OH. The edited HSQC (Fig. 5) assigns 2 CH₃, 5 CH (two 
+alkene) and 3 diastereotopic CH₂, i.e. 17 C-bound protons. The ¹³C 
+spectrum (Fig. 3) adds five non-protonated carbons: a γ-lactone 
+carbonyl (C-12, δ 174.9), C-7 (89.0), C-1 (72.0), C-11 (59.9) and 
+C-4 (55.1). Together with the [M+H]⁺ formula (C₁₅H₁₉O₃⁺, the only 
+CHNO composition within ±5 ppm), this gives C₁₅H₁₈O₃ with seven 
+degrees of unsaturation. One C=O and one C=C leave five rings.
+Only three oxygens are available: the lactone carbonyl and ester 
+oxygens, and the OH. Therefore only two sp³ carbons can carry 
+oxygen. These are C-8 (δC 85.0, δH 4.10) and C-7 (δC 89.0, the OH-
+bearing carbon from the OH → C-7, C-6, C-8, C-11 HMBC pattern). 
+C-1 (δC 72.0) must therefore be a non-oxygenated quaternary 
+carbon. Its four neighbours are all carbons, and its unusual 
+deshielding reflects its position at a fully substituted bridgehead 
+of a strained cage.
+2.2 Fragments
+COSY (Fig. 6 a) defines three spin systems. (i) H₃-15 (d, J 6.9 Hz) → 
+H-10 → H₂-9 → H-8. H-8 couples only weakly to H-9a and H-9b (3.8, 
+1.3 Hz). (ii) H-5 → H₂-6. H-6a shows J(5,6a) = 4.8 Hz, whereas H-6b 
+(d, 14.6 Hz) has no resolved coupling to H-5. (iii) The alkene H-2/
+H-3 pair (J = 5.5 Hz) has no vicinal sp³ partners, so both alkene 
+carbons are flanked by quaternary carbons. A 5.5 Hz cis-alkene 
+140
+160
+180
+¹³C (ppm)
+12
+3
+2
+C₆D₆
+20
+40
+60
+80
+¹³C (ppm)
+7
+8
+1
+Et₂O
+5
+11
+4
+13
+9 6
+10
+15
+14
+Et₂O
+Fig. 3 | ¹³C{¹H} NMR spectrum (176 MHz, C₆D₆), 180–124 and 92–12 ppm. 
+All 15 analyte carbons are labelled; the C₆D₆ triplet is clipped. Empty regions 
+(124–92, < 12 and > 180 ppm except a trace acetone C=O at 204.0) are 
+omitted.
+SpecDeck report da5c1ac5 · revision fe00f9ca · NMR (C₆D₆, 700 MHz) and HRMS
+APPENDIX G.1
+|
+1 / 4
+
+
+SpecDeck
+CHARACTERISATION REPORT
+|
+2
+Table 1 | NMR spectroscopic data for 1 (numbering in Fig. 1).
+pos.
+δC, type
+δH, mult. (J in Hz)
+COSY
+HMBCa
+NOESYb
+1
+72.0, C
+2
+130.8, CH
+5.35, d (5.5)
+3
+1, 3, 4, 5, 10, 13c
+3
+3
+145.4, CH
+5.95, d (5.5)
+2
+1, 2, 4, 5, 14, 11c
+2, 14
+4
+55.1, C
+5
+63.1, CH
+1.45, d (4.9)d
+6a
+—d
+15e
+6
+30.0, CH₂
+a 1.31, dd (14.6, 4.8)
+b 1.03, d (14.6)
+5, 6b
+6a
+4, 5, 7, 8, 11
+1, 4, 5, 7, 8
+9b
+14, 13ae
+7
+89.0, C
+7-OH
+1.77, br s
+6, 7, 8, 11
+H₂Of
+8
+85.0, CH
+4.10, dd (3.8, 1.3)
+9a, 9b
+7, 10, 11, 12
+9a
+9
+33.5, CH₂
+a 1.73, ddd (14.5, 7.4, 3.9)
+b 0.92, mg
+8, 9b, 10
+8, 9a, 10
+1, 7, 8, 10
+g
+8, 10
+6a, 10, 15
+10
+27.5, CH
+2.02, qdd (10.9, 7.5, 6.8)
+9a, 9b, 15
+1, 2, 5, 9, 15
+9a, 9b, 15
+11
+59.9, C
+12
+174.9, C
+13
+34.7, CH₂
+a 1.85, d (11.7)h
+b 1.46, d (11.7)h
+13b
+13a
+1, 3, 4, 7, 11, 14
+12d
+6be
+14
+15.9, CH₃
+0.91, s
+3, 4, 5, 13, 12c
+3, 6b
+15
+18.1, CH₃
+0.63, d (6.9)
+10
+1, 9, 10, 8c
+10, 9b, 5e
+C₆D₆, 298 K; ¹H 700 MHz, ¹³C 176 MHz. δ referenced to C₆HD₅ (7.16) and C₆D₆ (128.06); the as-acquired axes were 0.008 (¹H) and 0.366 ppm (¹³C) low and were corrected 
+in SpecDeck. Carbon types from edited HSQC. aCarbons correlated with the proton(s) of the row (HMBC optimised for 8 Hz). bNegative NOESY cross-peaks; strong t₁ 
+noise limits sensitivity. cWeak four-bond (W-type) correlation. dH-5 and H-13b overlap at δ 1.45; their HMBC correlations are listed only where a single route exists (H-13b 
+→ C-12). eWeak, close to the noise level. fPositive exchange cross-peak. gUnder H₃-14; J ≈ 14.5, 10.9, 1.3 Hz from the visible outer lines; HMBC not resolved from H₃-14. 
+ha/b labels for H₂-13 rest on one weak NOE (H-13a/H-6b) and are tentative; a/b labels for H₂-6 and H₂-9 are supported by couplings and NOEs (Section 2.4).
+coupling is characteristic of a norbornene. The geminal pair H₂-13 
+(J 11.7 Hz) is isolated between quaternary carbons.
+2.3 Connectivity
+HMBC correlations (Fig. 7, Table 1) join the fragments.
+Norbornene. H₃-14 correlates with C-3, C-4, C-5 and C-13, so 
+CH₃-14 sits on C-4 with C-3, C-5 and C-13 as neighbours. H-2 
+and H-3 correlate with C-1, C-4 and C-5. H-10 correlates with 
+a δH 2.07–1.40
+1.4
+1.6
+1.8
+2
+¹H (ppm)
+10
+13a
+OH
+9a
+EtOAc
+acetone
+13b
+5
+b δH 1.40–0.56
+0.6
+0.8
+1
+1.2
+1.4
+¹H (ppm)
+BHT
+6a
+Et₂O
+6b
+14
+9b
+alkyl
+15
+Fig. 4 | ¹H NMR expansions of the aliphatic region (C₆D₆). (a) δ 2.07–1.40 
+and (b) δ 1.40–0.56, each scaled to show the multiplets; H₃-14 and H₃-15 are 
+clipped in (b). H-9b (δ 0.92) appears as outer lines flanking the H₃-14 sin­
+glet.
+a Aliphatic
+0.5
+1
+1.5
+2
+20
+40
+60
+¹H (ppm)
+¹³C (ppm)
+14
+15
+10
+6a
+6b
+9a
+9b
+13a
+13b
+5
+b Olefinic / O–CH
+4
+5
+6
+80
+100
+120
+140
+¹H (ppm)
+¹³C (ppm)
+3
+2
+8
+Fig. 5 | Multiplicity-edited HSQC (C₆D₆). Positive (CH, CH₃; black) and neg­
+ative (CH₂; red) cross-peaks. (a) aliphatic window; (b) alkene and O–CH 
+window. Labels give the position number; contour levels as saved in 
+SpecDeck.
+C-1, C-2 and C-5, placing C-1 between C-2, C-5 and C-10. C-1–
+C-2=C-3–C-4, with C-5 and C-13–C-11 as the other bridges, form 
+a bicyclo[2.2.1]heptene.
+C-11. H-13a correlates with C-1, C-4, C-7 and C-11, and H-13b 
+with C-12. Thus C-11 is bonded to C-13, C-1, C-7 and the lactone 
+carbonyl C-12.
+Lactone and alcohol. H-8 correlates with C-12, closing the γ-
+lactone C-12(=O)–O–C-8–C-7–C-11. The OH correlates with C-6, 
+C-7, C-8 and C-11, locating it on C-7, which joins C-6, C-8 and 
+C-11. H-6a and H-6b correlate with C-4, C-5, C-7, C-8 and C-11, 
+consistent with C-5–C-6–C-7.
+The resulting pentacycle comprises the norbornene; a cyclo­
+hexane (C-1, C-10, C-9, C-8, C-7, C-11); a cyclopentane (C-1, C-5, 
+C-6, C-7, C-11); and the γ-lactone. It accounts for every observed 
+SpecDeck report da5c1ac5 · revision fe00f9ca · NMR (C₆D₆, 700 MHz) and HRMS
+APPENDIX G.1
+|
+2 / 4
+
+
+SpecDeck
+CHARACTERISATION REPORT
+|
+3
+a COSY
+1
+1.5
+2
+1
+1.5
+2
+¹H (ppm)
+10/15
+10/9b
+6a/5
+13a/13b
+b NOESY
+1
+1.5
+2
+1
+1.5
+2
+¹H (ppm)
+10/15
+6b/14
+6a/9b
+15/5
+Fig. 6 | COSY (a) and NOESY (b), δ 2.1–0.55. Selected correlations are la­
+belled. COSY contours ×8 and NOESY ×2.5 relative to the saved levels, to 
+suppress t₁ noise. NOE cross-peaks are red (negative); exchange and diag­
+onal peaks are black.
+a Aliphatic and oxygenated carbons
+1
+1.5
+2
+20
+40
+60
+80
+¹H (ppm)
+¹³C (ppm)
+H-15/C-1
+OH/C-7
+OH/C-11
+H-6a/C-11
+b sp² carbons
+2
+4
+6
+140
+160
+180
+¹H (ppm)
+¹³C (ppm)
+H-14/C-3
+H-8/C-12
+H-13b/C-12
+H-10/C-2
+Fig. 7 | HMBC (C₆D₆), diagnostic correlations. (a) δC 12–95 and (b) δC 124–
+180 windows; contours ×1.6 relative to the saved levels. Only the correla­
+tions that join the fragments are labelled; Table 1 lists the rest.
+two- and three-bond correlation. The few weak four-bond corre­
+lations, e.g. H₃-14 → C-12, are typical W couplings in rigid cages.
+2.4 Relative configuration
+Cage centres. All 32 relative configurations of C-1, C-4, C-5, C-7, 
+C-8 and C-11 were enumerated and tested for 3D embedding (RD­
+Kit ETKDG, MMFF94). Only one can be built, so the constitution 
+itself fixes these six centres.
+C-10. The only independent stereocentre is C-10, whose two 
+epimers differ by the orientation of CH₃-15 (Fig. 9). The stereospe­
+cific labels used here are defined geometrically. H-6a has the ≈35° 
+dihedral to H-5 that predicts its 4.8 Hz coupling; H-6b is at ≈85° 
+(≈0 Hz). H-9b is the C-9 proton facing C-6: it gives the NOE to H-6a 
+(model 2.2 Å versus 3.7 Å) and lies under the H₃-14 singlet.
+The H-10 multiplet fits as qdd, J = 10.9, 7.5 and 6.8 (×3) Hz (R² 
+= 0.997; Fig. 8). The 10.9 Hz coupling requires an antiperiplanar 
+H-10/H-9b arrangement, which matches the 148° dihedral of the 
+proposed isomer. In the C-10 epimer the H-10/H-9 dihedrals are 
+20° and 95°. A fit constrained to the couplings these allow (≤ 8.5 and 
+≤ 1.5 Hz) cannot reproduce the 37 Hz multiplet width (R² = 0.865). 
+The visible 26.6 Hz width of H-9b (≈14.5 + 10.9 Hz) independently 
+confirms the large coupling.
+NOEs are consistent with this assignment but weaker evidence. 
+H₃-15/H-9b (2.7 Å in the proposed isomer; 3.7 Å in the epimer) 
+is observed, and H₃-15/H-5 (2.8 Å; 4.7 Å) is marginal. H-10/H-5 
+Observed
+Fit, proposed isomer (J 10.9, 7.5, 6.8×3 Hz; R² 0.997)
+Best fit with C-10-epimer constraints (R² 0.865)
+2
+2.02
+2.04
+2.06
+¹H (ppm)
+Fig. 8 | H-10 multiplet with first-order least-squares fits. Observed ¹H trace 
+(black), fit with free couplings (dashed; J 10.9, 7.5, 6.8 ×3 Hz) and the best 
+fit allowed for the C-10 epimer (dotted, offset downward for clarity). Derived 
+traces saved in SpecDeck.
+Proposed: J(10,9b) 10.9 Hz; NOE 15/9b
+C-10 epimer (rejected)
+Fig. 9 | The two configurations compatible with the cage. They differ only 
+at C-10. Experimental couplings and NOEs select the left structure.
+and H₃-15/H-2 are absent, although the epimer predicts both at 
+2.6 Å. The predicted H-10/H-2 NOE (2.7 Å) is also not detected, 
+so absences carry little weight here. MMFF94 also favours the 
+proposed isomer by 3.1 kcal mol⁻¹.
+Remaining uncertainty. The absolute configuration is not ad­
+dressed by these data. The a/b labels of H₂-13 are tentative.
+2.5 Mass spectrometry
+The single positive-ion scan (Fig.  10; Table  2) is dominated by 
+[M+H]⁺ (m/z 247.1335) and [2M+Na]⁺. The NH₄⁺, Na⁺ and K⁺ adducts 
+of M and 2M all agree within ±3.4 ppm. Water loss ([M+H−H₂O]⁺, 
+m/z 229.1229) is consistent with the tertiary alcohol. Weak ions 
+at m/z 261.1480, 279.1579, 301.1404 and 310.1403 fit methanol or 
+acetonitrile solvent adducts (−2.0 to −4.2 ppm) but are not used. 
+M+1 and M+2 abundances are about 1.8× the calculated values for 
+every ion series, suggesting detector saturation or an unresolved 
+interference. Isotope patterns were therefore not used. Back­
+ground ions include diisooctyl phthalate ([M+H]⁺ m/z 391.2832), 
+m/z 326.3780 and a polysiloxane series (Δ 74.019).
+300
+400
+500
+0
+1
+2
+3
+m/z
+(×10⁶)
+[M+H]⁺
+−H₂O
+[M+NH₄]⁺
+[M+Na]⁺
+[M+K]⁺
+[2M+Na]⁺
+[2M+H]⁺
+bkg
+DiOP
+Fig. 10 | Positive-ion HRMS centroid spectrum, scan 14, m/z 215–540. Ana­
+lyte ions (teal) and background (grey; DiOP = diisooctyl phthalate). Dia­
+monds are SpecDeck observation markers.
+SpecDeck report da5c1ac5 · revision fe00f9ca · NMR (C₆D₆, 700 MHz) and HRMS
+APPENDIX G.1
+|
+3 / 4
+
+
+SpecDeck
+CHARACTERISATION REPORT
+|
+4
+Table 2 | HRMS ions of 1.
+Ion
+Formula
+Calcd
+Found
+Δ (ppm)
+[M+H]⁺
+C₁₅H₁₉O₃⁺
+247.1329
+247.1335
++2.6
+[M+NH₄]⁺
+C₁₅H₂₂NO₃⁺
+264.1594
+264.1592
+−0.9
+[M+Na]⁺
+C₁₅H₁₈NaO₃⁺
+269.1148
+269.1151
++0.9
+[M+K]⁺
+C₁₅H₁₈KO₃⁺
+285.0888
+285.0892
++1.6
+[2M+H]⁺
+C₃₀H₃₇O₆⁺
+493.2585
+493.2576
+−1.8
+[2M+NH₄]⁺
+C₃₀H₄₀NO₆⁺
+510.2850
+510.2833
+−3.4
+[2M+Na]⁺
+C₃₀H₃₆NaO₆⁺
+515.2404
+515.2394
+−2.0
+[2M+K]⁺
+C₃₀H₃₆KO₆⁺
+531.2144
+531.2145
++0.3
+[M+H−H₂O]⁺
+C₁₅H₁₇O₂⁺
+229.1223
+229.1229
++2.6
+Positive ions, single scan (scan 14, 0.117 in stored time units); ion source and cali­
+bration not recorded in the supplied file. All ions are within ±5 ppm. The −H₂O ion 
+is an in-source fragment.
+2.6 Sample composition
+Diethyl ether (δH 3.26/1.12, δC 65.9/15.6; ≈0.12 mol equiv) is the 
+main impurity. The following traces are present, each assigned by 
+HSQC/HMBC:
+ethyl acetate (≈3 mol%; CH₃CO δ 1.65, C=O 170.1);
+BHT (≈2 mol%; δ 1.38, 2.25, 4.79 and 7.05), a common ether 
+stabiliser;
+acetone (tentative; δH 1.55, δC 30.0/204.0);
+grease (δ 1.36), an n-alkyl hydrocarbon (δH 0.87/1.26, δC 
+14.3/22.7) and water (δ 0.49).
+Unidentified trace species, each ≤2% of the analyte, are:
+a 1,1-disubstituted alkene (=CH₂ δH 4.49/4.73, δC 103.3);
+several olefinic doublets with J ≈ 5.5 Hz (δ 6.07, 5.86–5.75, 5.47, 
+5.23), possibly minor norbornene analogues;
+weak signals at δ 4.28–3.98, 3.66/3.59, 3.35, 3.17 and 2.46/2.37.
+These are too weak in the 2D spectra to identify.
+3 Experimental
+NMR spectra were recorded in C₆D₆ at 298 K on a 700 MHz 
+spectrometer (¹H 699.85 MHz, ¹³C 176.0 MHz). The experi­
+ments were: ¹H (zg60, 32 scans, 1 s relaxation delay); ¹³C{¹H} 
+(zgpg30, 4096 scans, 2 s); COSY (cosygpqf, 8 scans); multiplicity-
+edited HSQC (hsqcedetgpsp.3, ¹JCH 145 Hz, 8 scans); HMBC 
+(hmbcgpl2ndqf, long-range delay 62.5 ms (8 Hz), 16 scans); and 
+NOESY (noesygpph, 0.3 s mixing, 8 scans). Processed Bruker data 
+were imported without reprocessing, and chemical shifts were 
+re-referenced as stated in Table 1. Coupling constants were mea­
+sured from line spacings; the H-10 multiplet was fitted by least 
+squares to first-order Lorentzian line patterns. Stereoisomers 
+were enumerated and modelled with RDKit (ETKDGv3, MMFF94). 
+HRMS data were a single positive-ion centroid scan.
+SpecDeck report da5c1ac5 · revision fe00f9ca · NMR (C₆D₆, 700 MHz) and HRMS
+APPENDIX G.1
+|
+4 / 4
+
+
+G.2
+Re-examining a reported taxane structure and assessing its chemical implications (J-053)
+The following seven-page report was generated by Fable 5.2 (high effort) in Claude Code 2.1.309, in an isolated session without web
+search, with access only to the supplied data and SpecDeck.
+The supplied data comprised a thesis describing the compound (compound 316) and seven NMR datasets in two acquisition groups
+recorded on different dates: two 1H, one 13C, COSY, edited HSQC, HMBC, and NOESY (CDCl3; Bruker raw and processed data).
+The report is reproduced as generated.
+Run metric
+Recorded value
+Date
+12 November 2026
+Elapsed wall-clock time
+81.6 minutes
+Input tokens (total)
+20,399,189
+Cache-read
+18,741,750
+Cache-creation
+1,409,142
+Uncached
+248,297
+Output tokens (total)
+434,783
+Including thinking tokens
+148,782
+Cost reported by Claude Code
+$12.33
+Token counts and cost are the totals reported by Claude Code for all model calls in the session. The cost is an estimate, not an actual subscription
+charge.
+Exact scientific prompt
+Here is a thesis and the raw NMR data for one of the compounds described in it. Use SpecDeck to
+investigate whether the experimental data support the structure and assignments reported in the thesis.
+Analyse the spectra, compare your findings with the thesis, and explain any agreements, discrepancies
+or revisions supported by the evidence.
+Go beyond the structural comparison and explore the data in depth. Pursue unexpected observations,
+connect evidence across experiments and with the chemistry described in the thesis, and investigate
+insights that a chemist might otherwise overlook. Consider what your findings imply for the
+preparation, reactivity and interpretation of this compound. Test competing explanations and be clear
+about what you can establish and what remains uncertain.
+Save a fully annotated SpecDeck report linking your structures, assignments and conclusions to the
+evidence, and create a scientific PDF explaining your analysis and discoveries. Include informative
+spectrum views, molecular structures and reaction schemes where they help explain the chemistry, and
+cite the relevant thesis pages.
+55
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+1
+STRUCTURE RE-EXAMINATION · THESIS COMPOUND 316 · 500 MHZ NMR, CDCL₃
+The P450 diol of taxadienone 16 is the 7β,13β-diol, 
+not the 6,13-diol
+Re-analysis of the raw NMR data against the thesis assignment | 12 November 2026
+structural
+revision
+COSY H5–C6H2–H7;
+HMBC Me-19 →
+75.4
+Thesis 316: 6,13-diol (allylic
+C6–OH)
+Supported by the data: 7β,13β-diol
+Fig. 1 | The second hydroxyl group of 316 is on C7, not C6. Left: the structure drawn in the thesis (pp 100, 214), an allylic 6-ol. Right: the constitution and rela­
+tive configuration supported by the supplied spectra. Both are racemic (relative configuration only; “and1” marks the racemic stereo group). The text under 
+the arrow names the two decisive observations.
++
+P450BM3
+KSK19/AI/AI
+glucose, GDH,
+NADP+, phosphate
+buffer, RT
+Taxadienone 16 (20.7 mg)
+315, 13β-ol (thesis: 22 %)
+316 revised: 7β,13β-diol (thesis:
+32 %, drawn as 6,13-diol)
+Fig. 2 | Enzymatic oxidation of taxadienone 16 as described in the thesis, with 316 drawn as revised here. Conditions and yields from thesis pp 100 and 214 
+(Scheme 4.10). The thesis draws the second hydroxyl of 316 on C6. No spectra of 315 or 16 were supplied; their structures are taken from the thesis.
+The supplied spectra reproduce every shift in the thesis 
+peak list for 316 (18 ¹H and 20 ¹³C values, thesis p 215), 
+so the data set is the right one, and the skeleton and 
+the 13β-hydroxyl are confirmed. The position of the second 
+hydroxyl is not: COSY, HSQC and HMBC place it on C7, 
+and couplings and NOESY make it 7β (equatorial). Com­
+pound 316 is (1R*,3R*,7S*,8S*,13R*)-7,13-dihydroxy-4,8,12,15,15-
+pentamethyltricyclo[9.3.1.03,8]pentadeca-4,11-dien-2-one (Fig. 1). 
+In the thesis list only the labels C6/H6 and C7/H7 need to be 
+exchanged, but the chemical meaning changes: the enzyme hy­
+droxylated an unactivated methylene, not an allylic one.
+1 The thesis claim
+Taxadienone 16 (20.7 mg) was oxidised with the P450BM3 mutant 
+KSK19/AI/AI (glucose, GDH, NADP⁺, phosphate buffer, RT; General 
+Procedure B, thesis pp 115–116). Chromatography (petrol/ether) 
+gave mono-alcohol 315 (4.8 mg, 22 %), diol 316 (7.4 mg, 32 %, 
+colourless oil) and recovered 16 (30 %) (thesis p 214; Fig. 2). The 
+thesis states that “oxidation occurred at the C6 and C13 positions” 
+(p 100), names 316 as the 6,13-diol (p 214), and lists δC 75.4 as 
+C6, 31.3 as C7, δH 3.48–3.39 (m) as H6 and the multiplets at 
+2.19–2.11 and 2.10–2.01 as H7 (p 215). The hydroxyl protons are 
+not reported. Relative configuration was assigned from NOESY 
+(Appendix D, p 253).
+Fig. 3 | Revised structure of 316 with taxane numbering. Teal: the H5–
+C6H₂–H7 spin system traced by COSY. Gold: the C8–Me-19 unit whose 
+HMBC correlations locate the carbinol carbon. Relative configuration; 
+racemic.
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+1 / 7
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+2
+a 3.2–5.5 ppm: olefinic, carbinol and bridgehead protons
+3.25
+3.5
+3.75
+4
+4.25
+4.5
+4.75
+5
+5.25
+5.5
+0
+1
+2
+δ(¹H) (ppm)
+(×10⁶)
+H5
+BHT OH
+H13
+Et₂O (q)
+H7
+H3
+minor
+minor
+minor OH
+b 1.65–2.85 ppm: methylene and 13-OH protons (Me-18 and BHT singlets clipped)
+1.8
+2
+2.2
+2.4
+2.6
+2.8
+0
+1
+2
+3
+δ(¹H) (ppm)
+(×10⁶)
+H1
+H10a
+H14a
+H10b
+BHT
+H14b
+H6a
+H6b
+13-OH H9a
+Me-18
+H9b
+c 0.70–1.65 ppm: methyl region (singlets clipped; the 7-OH doublet sits on the foot of Me-16)
+0.7
+0.8
+0.9
+1
+1.1
+1.2
+1.3
+1.4
+1.5
+1.6
+0
+1
+2
+3
+δ(¹H) (ppm)
+(×10⁶)
+H₂O
+Me-20
+BHT
+Me-16
+7-OH (d)
+grease
+Me-17
+Et₂O (t)
+Me-19
+minor
+minor
+Fig. 4 | ¹H NMR spectrum of the 316 sample (500 MHz, CDCl₃, 14 May 2017) in three expansions. Exponential line broadening 0.3 Hz, referenced to CHCl₃ at 
+7.26 ppm. Teal labels: analyte, revised assignment; grey: BHT, diethyl ether, water, grease and unidentified minor signals. Each panel has its own vertical 
+scale; in b and c the methyl, BHT, water and grease singlets are clipped so that the multiplets and the 7-OH doublet are visible.
+The supplied data are two acquisition groups on one CDCl₃ sam­
+ple: ¹H, COSY, edited HSQC, ¹³C and HMBC (14 May 2017) and a 
+second ¹H with a NOESY (1 June 2017). Taxane numbering is used 
+throughout (Fig. 3); the thesis labels the methyls H1a (Me-20), H1b 
+(Me-19), H1c (Me-18), H1d (Me-16) and H1e (Me-17).
+2 What the spectra show
+2.1 Counting the parts
+The ¹H spectrum (Fig. 4) contains one olefinic proton (H5, 5.39), 
+two carbinol protons (4.35 and 3.43), two isolated methines (3.31, 
+2.75), eight methylene protons and five methyl singlets. Integrals 
+against the H1 doublet give 0.99–1.02 H for the other isolated 
+one-proton signals (H5, H13, H3, H10a). Two further one-proton 
+signals that are absent from the thesis list are hydroxyl protons: 
+a broad signal at 1.98 and a doublet (J ≈ 5 Hz) at 1.32 on the foot 
+of Me-16 (Fig. 4 c). The carbinol multiplet at 3.43 lies under the 
+diethyl ether quartet at 3.48, which is why the thesis could only 
+quote a range for it; with the quartet identified it is a ddd with J ≈ 
+10, 5 and 5 Hz.
+1
+2
+3
+4
+20
+40
+60
+80
+F2 δ(¹H) / ppm
+F1 δ(¹³C) / ppm
+H13/C13
+H7/C7 (CH)
+H3/C3
+H1/C1
+Et₂O
+C10H₂
+C14H₂
+C6H₂
+C9H₂
+Me-18
+Me-20
+Me-19
+Me-17
+Me-16
+BHT
+Fig. 5 | Multiplicity-edited HSQC, aliphatic region. Positive contours (blue) 
+are CH and CH₃, negative (red) CH₂. The carbon at 75.4 ppm is a CH (δH 
+3.43); the carbon at 31.3 ppm is a CH₂ (δH 2.13, 2.05). Window 4.6–0.7 / 8–
+80 ppm; saved contour levels.
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+2 / 7
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+3
+a sp² region
+125
+150
+175
+200
+0
+2
+4
+6
+δ(¹³C) (ppm)
+(×10⁸)
+C2
+C11
+C4
+C12
+C5
+*
+*
+*
+*
+b sp³ region (CDCl₃ clipped)
+10
+20
+30
+40
+50
+60
+70
+80
+0
+2
+4
+6
+δ(¹³C) (ppm)
+(×10⁸)
+CDCl₃
+C7
+C13
+C1
+Et₂O
+C3
+C8 C15
+C9
+C16
+* C6
+C14
+*
+C17
+C10
+C20
+*
+C18
+Et₂O
+C19
+Fig. 6 | ¹³C{¹H} NMR spectrum (126 MHz, CDCl₃) with the revised assignment. Line broadening 1.0 Hz, referenced to CDCl₃ at 77.16 ppm. Two windows (222–
+114 and 80–10 ppm) on a common vertical scale; the solvent triplet is clipped. Grey asterisks mark the seven BHT lines; diethyl ether is labelled. C14 (30.58) is 
+resolved from the taller BHT C(CH₃)₃ line at 30.47 ppm.
+Table 1 | NMR data for 316 with the revised assignment (numbering in Fig. 3). Bold entries are the thesis labels that must be exchanged.
+Position
+δC, type
+δH, mult. (J in Hz)
+Thesis label (p 215)
+HMBC (H → C)
+NOESY contacts
+1
+69.1, CH
+2.75, d (7.2)
+C1/H1
+2, 3, 11, 13, 14, 15, 17
+H14a, H14b, Me-16, Me-17, H3 (w)
+2
+216.1, C
+C2
+3
+57.1, CH
+3.31, br s
+C3/H3
+4 (w)
+H13, H7, H9b, H14a, Me-20, H1 (w), Me-19 (w)
+4
+133.3, C
+C4
+5
+122.0, CH
+5.39, narrow m
+C5/H5
+3, 7
+H6a, H6b, Me-20
+6
+31.3, CH₂
+a (α, eq) 2.13, m
+b (β, ax) 2.05, m
+“C7/H7”
+a: 4, 5, 7, 8
+a: H5, H7, Me-19 (w)
+b: Me-19, H7, H5
+7
+75.4, CH
+3.43, ddd (≈ 10, 5, 5)a
+“C6/H6”
+9, 19 (w)
+H3, H9b, H6a, H6b, H9a, Me-19 (w)
+8
+42.5, C
+C8
+9
+36.2, CH₂
+a (β) 1.92, ddd (15.0, 5.5, 4.0)b
+b (α) 1.78, ddd (≈ 15, 11, 5.5)
+C9/H9
+3, 7, 8, 10, 11, 19
+a: Me-19, H7
+b: H7, H3, Me-19
+10
+24.2, CH₂
+a 2.68, dt (15.5, 5.5)
+b 2.30, dddb
+C10/H10
+8, 9, 11, 12, 15
+a: Me-18
+b: Me-17, Me-19
+11
+144.8, C
+C11
+12
+131.8, C
+C12
+13
+70.2, CH
+4.35, br d (8.6)
+C13/H13
+H3, H14a, Me-18, H14b (w)
+14
+30.6, CH₂
+a (α) 2.44, dd (16.0, 9.3)
+b (β) 2.22, ddd (≈ 16, 7, 3.7)
+C14/H14
+a: 1, 2, 12, 15
+b: 1, 2, 13
+a: H13, H3, Me-20, H1
+b: H1, Me-16
+15
+37.8, C
+C15
+16
+34.0, CH₃
+1.34, s
+C1d/H1d
+1, 11, 15, 17
+H1, H14b
+17
+27.4, CH₃
+1.21, s
+C1e/H1e
+1, 11, 15, 16
+H1, H10b, Me-19
+18
+20.3, CH₃
+1.90, s
+C1c/H1c
+11, 12, 13
+H13, H10a
+19
+13.7, CH₃
+0.90, s
+C1b/H1b
+3, 7, 8, 9
+Me-17, H9a, H6b, H9b, H10b
+20
+23.5, CH₃
+1.48, narrow m
+C1a/H1a
+3, 4, 5
+H5, H3, H14a
+7-OH
+1.32, d (≈ 5)c
+not listed
+exchange with H₂O
+13-OH
+1.98, br s
+not listed
+exchange with H₂O
+CDCl₃, 298 K, 500 MHz (¹H) and 126 MHz (¹³C); δH referenced to CHCl₃ 7.26, δC to CDCl₃ 77.16. Carbon types from edited HSQC. HMBC lists the carbons reached from the 
+protons of each position; the C2 correlations appear folded in F1; the methine protons H3 and H13 give at most weak HMBC peaks. (w) = weak. Descriptors a/b and α/β 
+from J values and NOESY. a Overlapped by the Et₂O quartet; one 5 Hz splitting is to 7-OH. b Partly overlapped (H9a by Me-18, H10b by the BHT methyl); the J values for 
+H9a are those of the thesis, which the visible lines match. c On the foot of Me-16; located by COSY to H7 and by exchange with water.
+Edited HSQC (Fig.  5) pairs every protonated carbon with its 
+protons and finds five CH₃, four CH₂ and five CH groups. The 
+¹³C spectrum (Fig. 6) shows the 20 expected lines, each within 
+0.05 ppm of the thesis value, so six carbons are quaternary. Two 
+facts already conflict with a 6-ol: the carbinol carbon at 75.4 ppm 
+carries the proton at 3.43 ppm, and the carbon at 31.3 ppm is a 
+methylene whose protons (2.13, 2.05) are those the thesis calls H7. 
+Full assignments are collected in Table 1.
+2.2 The carbinol carbon is C7
+COSY (Fig. 7 a). The olefinic H5 couples to the methylene protons 
+at 2.13 (strong) and 2.05 (weak), and that same methylene couples 
+to the carbinol proton at 3.43, which in turn shows a cross-peak 
+to the hydroxyl doublet at 1.32. The chain is therefore H5–C6H₂–
+C7H(OH). H5 has no vicinal coupling to the carbinol proton: at 
+the H5/3.43 position there is at most a trace (≤ 11σ, about 1 % of 
+the H5/H6a peak), of the size expected for a four-bond path. A 6-
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+3 / 7
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+4
+a COSY: H5–C6H₂–H7 and H13–C14H₂
+3.5
+4
+4.5
+5
+5.5
+1
+1.5
+2
+2.5
+3
+3.5
+F2 δ(¹H) / ppm
+F1 δ(¹H) / ppm
+H5/H6a
+H5/Me-20
+H5/H3 (⁴J)
+no H5/H7 cross-peak
+H13/H14a
+H13/H14b
+H13/13-OH
+H7/H6a,b
+H7/7-OH
+Et₂O
+H3/Me-20
+H3/H6a,b
+b HMBC: methyl columns
+0.5
+1
+1.5
+2
+0
+50
+100
+150
+F2 δ(¹H) / ppm
+F1 δ(¹³C) / ppm
+Me-18/H9a H9b
+Me-20
+BHT
+Me-16 Me-17
+Me-19
+C11
+C12
+C13
+C7
+C4
+C5
+C3
+C11
+C1
+no peak at C6 (31.3)
+C9 (36.2)
+C8 (42.5)
+C3 (57.1)
+C7 (75.4)
+Fig. 7 | The two experiments that locate the hydroxyl group on C7. a, Magnitude COSY, F2 5.60–3.15 / F1 0.95–3.75 ppm: H5 couples to C6H₂ and C6H₂ to the 
+carbinol proton H7; there is no H5/H7 cross-peak. H13 couples to C14H₂ and to 13-OH. b, Magnitude HMBC, methyl columns (F2 2.10–0.40 ppm): Me-19 cor­
+relates with the carbinol carbon at 75.4 ppm and not with the methylene at 31.3 ppm. Saved contour levels; grey labels are non-analyte signals or absences.
+ol would require the opposite: a direct H5/H6 cross-peak and a 
+methylene (C7H₂) with no coupling to H5.
+HMBC (Fig. 7 b). Me-19 sits on the quaternary C8, so its two- and 
+three-bond partners are C8, C3, C9 and C7 and cannot include C6. 
+Its column shows four strong peaks (S/N 470–600), to 42.5 (C8), 
+57.1 (C3), 36.2 (C9) and 75.4, and nothing at 31.3 beyond a ridge 
+of ≤ 9σ, less than 2 % of the genuine peaks. The carbinol carbon 
+is therefore three bonds from Me-19, and the methylene at 31.3 
+is not. The same carbon is reached from H9a and H9b (³J across 
+C8), from H6a (²J) and from H5 (³J); H7 itself reaches C9 and C19, 
+and H6a reaches C4, C5 and C8. The remaining methyl, H1, H10 
+and H14 correlations reproduce the taxa-4,11-dien-2-one skeleton 
+exactly as drawn in the thesis.
+2.3 Shifts tell the same story
+Hydroxylation shifts the substituted carbon strongly downfield 
+(α), its neighbours moderately downfield (β) and gauche γ-car­
+bons upfield. Measured against the thesis data for 16 (pp 119–120), 
+the revised assignment gives exactly this pattern (Table  2): C7 
++34.5, C6 +9.4, C8 +3.8, and the γ carbons C9 and C19 each about −7 
+ppm. With the thesis labels the same numbers require an α-effect 
+of more than +50 ppm at C6 and an upfield shift of about 10 ppm 
+for the adjacent C7, the wrong sign for a β-effect.
+The thesis also contains its own calibration. In the 1,3-di-epi series 
+the allylic 6-ols 318 and 319 have δH6 4.23–4.28, δC6 64.5–64.7 and 
+H5 at 5.70 (thesis p 217; the data block of 319 is headed “Data for 
+320”, an apparent typing slip). On going from 317 to 319, C6 moves 
+by +42.4, C7 by +9.3 and C4 by +4.0 ppm, and H5 moves downfield. 
+In 316 the carbinol resonances are at 3.43/75.4, C4 is unchanged 
+and H5 moves upfield (5.56 → 5.39). An allylic secondary alcohol is 
+not expected to resonate at δH 3.4.
+2.4 Relative configuration: 7β and 13β
+H7 has one large (≈ 10 Hz) and one small (≈ 5 Hz) coupling to C6H₂, 
+so it is axial and the hydroxyl equatorial. In the NOESY (Fig. 8 a) 
+H7 gives strong cross-peaks to H3, H9b and H6a and only a weak 
+one to Me-19 (about 14 % of the H7/H3 volume). H3 is on the α face 
+(trans ring fusion, weak H3/Me-19), so H7 is α and the hydroxyl 
+Table 2 | ¹³C substituent effects of the new hydroxyl group under the two 
+assignments.
+Carbon
+16
+316
+Δδ, revised
+Δδ, thesis labels
+C5
+124.9
+122.0
+−2.9
+−2.9
+C6
+21.9
+31.3
++9.4 (β)
++53.5 (α)
+C7
+40.9
+75.4
++34.5 (α)
+−9.6 (β)
+C8
+38.7
+42.5
++3.8 (β)
++3.8 (γ)
+C9
+43.7
+36.2
+−7.5 (γ)
+−7.5 (δ)
+C19
+20.7
+13.7
+−7.0 (γ)
+−7.0 (δ)
+δC in ppm. Values for 16 from the thesis (pp 119–120); values for 316 measured 
+here, listed under the revised assignment. Greek letters give the position relative 
+to the hydroxylated carbon under each assignment. For the last column the 316 
+values of C6 and C7 are exchanged (75.4 as C6, 31.3 as C7).
+β. In an MMFF94 model of the 7β-ol the H7–H3 distance is 2.7 Å 
+and H7–Me-19 3.7 Å; a 7α-ol would have an equatorial H7 with two 
+small couplings, a strong H7/Me-19 contact and none to H3.
+At C13 the thesis is confirmed. H13 shows a strong transannular 
+NOE to H3 (model 2.5 Å) and to Me-18 and H14a, and none to the 
+gem-dimethyl groups Me-16 and Me-17, which is where H13 would 
+point in the 13α-ol (model 2.9–3.0 Å, and 3.9 Å from H3). The same 
+NOESY allows stereospecific assignment of all four methylene 
+pairs and of the gem-dimethyl groups (Table 1): for example Me-17 
+(1.21) faces Me-19 across ring B, and Me-16 (1.34) faces H14b.
+2.5 The hydroxyl protons and what they add
+Both OH protons are identified twice over: by COSY to their 
+carbinol proton (H13/1.98; H7/1.32) and by intense positive 
+NOESY cross-peaks to water at 1.56 ppm (Fig. 8 b), the signature 
+of chemical exchange. The 7-OH is a resolved doublet, so its 
+exchange is slow on the coupling time scale, as expected for a hin­
+dered secondary alcohol next to a quaternary centre; the allylic 
+13-OH is broader.
+An observation that is easy to overlook follows from this. H13 
+and H7 each show a negative (NOE-signed) cross-peak at the water 
+frequency (−27σ and −22σ), while their direct cross-peaks to the 
+OH protons themselves are small (−3σ and −8σ). The simplest 
+explanation is an NOE from each carbinol proton to its geminal 
+hydroxyl proton that is carried to the water resonance by OH/H₂O 
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+4 / 7
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+5
+a NOE contacts of H13, H7 and H3 (NOE red, exchange/diagonal blue)
+3
+3.5
+4
+4.5
+1
+1.5
+2
+2.5
+3
+3.5
+F2 δ(¹H) / ppm
+F1 δ(¹H) / ppm
+H13/H3
+H13/H14a
+H13/Me-18
+H13/H₂O
+no H13/Me-16, Me-17
+minor OH/H₂O
+H7/H3
+H7/H6a
+H7/H9b
+H7/Me-19 (weak)
+H7/H₂O
+H3/H14a
+H3/H9b
+H3/Me-20
+b OH/H₂O exchange peaks (contour levels × 4)
+1.25
+1.5
+1.75
+2
+1.2
+1.4
+1.6
+1.8
+2
+F2 δ(¹H) / ppm
+F1 δ(¹H) / ppm
+13-OH/H₂O
+7-OH/H₂O
+13-OH/7-OH
+Fig. 8 | NOESY (mixing time 0.8 s, 1 June 2017): configuration at C7 and C13, and the hydroxyl protons. NOE cross-peaks are negative (red); diagonal and 
+chemical-exchange peaks are positive (blue). a, F2 4.6–2.9 / F1 0.7–3.6 ppm at the saved contour levels: H13 and H7 both contact H3 on the α face; H7/Me-19 
+is weak and H13/Me-16, H13/Me-17 are absent. H13 and H7 also show NOE-signed peaks at the water frequency. b, F2 2.1–1.2 / F1 1.2–2.1 ppm with contour 
+levels multiplied by 4: positive exchange peaks connect water with the hydroxyl protons at 1.98 and 1.32 ppm, and these with each other.
+Table 3 | Alternative explanations and the observations that decide between them.
+Hypothesis
+What it predicts
+What is observed
+6,13-Diol (thesis)
+Vicinal H5–H6 coupling; isolated C7H₂; Me-19 → CH₂ carbon 
+and not → carbinol carbon; allylic carbinol near δH 4.2 / δC 65
+H5 couples to the CH₂, the CH₂ to the carbinol H; Me-19 
+→ 75.4, not → 31.3; carbinol at 3.43 / 75.4. Rejected.
+9- or 10-Hydroxy isomer
+C9H₂–C10H₂ chain interrupted; Me-19 → carbinol carbon pos­
+sible for 9-OH only
+Intact four-proton C9H₂–C10H₂ system (COSY); Me-19 
+→ C9 at 36.2 (CH₂); H10 → C11, C12. Rejected.
+14-Hydroxy isomer
+C14 is CH–OH
+C14 is CH₂ (30.6), coupled to H1 and H13. Rejected.
+7α-OH epimer
+Equatorial H7 (two small J); strong H7/Me-19 NOE; no H7/H3 
+NOE
+J ≈ 10 and 5 Hz; strong H7/H3 and H7/H9b; weak H7/
+Me-19. Rejected.
+13α-OH epimer
+H13 on the β face: NOE to Me-16/Me-17, none to H3
+Strong H13/H3; no H13/Me-16 or H13/Me-17. Rejected.
+Wrong or mixed-up data set
+Shifts differ from the thesis list
+All 38 listed shifts reproduced, including Me-19 at 13.7 
+ppm. Rejected.
+exchange during the 0.8 s mixing time; a direct NOE to associated 
+water cannot be excluded. Either way these peaks mark C13 and 
+C7 as the hydroxyl-bearing carbons independently of the shift 
+arguments. No other ring proton shows a comparable peak that 
+can be interpreted with confidence (H3 has a −15σ feature on a 
+noisy column beside Me-20).
+The water row also explains one of the unidentified minor signals. 
+The broad ¹H signal at 4.02 ppm (0.06 H, falling to 0.03 H in the 
+second spectrum) has a positive cross-peak to water (+68σ): it is an 
+exchangeable proton of a minor species, not a carbinol CH of a 
+second diol isomer. A second, weaker exchanging site at 3.15 ppm 
+(+36σ) is not resolved in the 1D spectra.
+3 Competing explanations
+Six alternatives were tested against the same data (Table 3). Each 
+makes at least one prediction that is contradicted by a strong, 
+unambiguous observation; none of the rejections depends on the 
+molecular model alone.
+4 What else is in the tube
+The sample is not pure diol, and the thesis does not mention 
+the main contaminant. Four ¹H and seven ¹³C signals, with a com­
+plete HSQC/HMBC/NOESY pattern, belong to 2,6-di-tert-butyl-4-
+methylphenol (BHT), present at 0.25–0.27 equivalents. Diethyl 
+ether (0.19 equiv), water, silicone and hydrocarbon grease account 
+for most of the rest (Table 4). Mono-alcohol 315 is absent (no H3 
+singlet at 3.16 ppm). A few weak signals (5.59/5.61, 4.68/4.26, 0.83, 
+0.77 ppm; together below about 10 mol %) remain unidentified.
+Counting only the identified organic components, the diol is about 
+82 % by weight. If the 7.4 mg quoted in the thesis was weighed 
+in this state, it corresponds to about 6.0 mg of diol and a yield 
+Table 4 | Composition of the NMR sample.
+Component
+Diagnostic signals (δH / δC)
+Amount
+Diol 316
+Table 1
+1.00 (ref.)
+BHT
+6.98, 5.01 (OH), 2.27, 1.43; 
+151.7, 135.9, 128.4, 125.7, 
+34.4, 30.5, 21.3
+0.25–0.27 equiv
+Diethyl ether
+3.48 (q), 1.21 (t); 66.0, 15.4
+0.19 → 0.16 equiv
+Water
+1.56 (br s)
+≈ 2.6 equiv, rising
+Hydrocarbon grease
+1.25, 0.84–0.88; 29.85
+2.4 H at 1.25
+Silicone grease
+0.07; 1.2
+1.0 H
+Unidentified
+5.59/5.61, 4.68/4.26, 4.02 
+(OH), 0.83, 0.77
+< 10 mol %
+315
+H3 singlet at 3.16 absent
+not detected
+Amounts relative to the diol from ¹H integrals (H1 = 1.00 H); grease as proton 
+equivalents. Standard 30° pulse, 1 s relaxation delay, 16 scans: amounts are good 
+to roughly ±15 %. The arrow gives the change between 14 May and 1 June 2017.
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+5 / 7
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+6
+set-02, 1 June 2017 (× 1.18, offset)
+set-01, 14 May 2017
+0
+1
+2
+3
+4
+5
+0
+1
+2
+3
+δ(¹H) (ppm)
+(×10⁶)
+H5
+BHT OH
+H13
+H7 + Et₂O
+H3
+minor OH
+silicone
+Fig. 9 | The sample is unchanged after 18 days in CDCl₃. ¹H spectra of 14 May (blue, lower) and 1 June 2017 (red, upper), 5.7–0 ppm. The later spectrum is 
+multiplied by 1.18 to equal H1 intensity and offset vertically by 1.2 × 10⁶ units for display; tall singlets are clipped. Analyte multiplets coincide in shift and shape.
+nearer 26 % than 32 %; whether it was is not known. A second 
+¹H spectrum recorded 18 days later (Fig. 9) is superimposable for 
+every analyte signal (shifts within 3 ppb): the diol is stable in CDCl₃ 
+over this period, with no sign of epimerisation at the enolisable 
+C3, dehydration or oxidation. By integration only water, grease 
+and two small unidentified methyl signals grow, and ether falls.
+5 Implications
+5.1 Reactivity and selectivity of the enzyme
+The diol arises from hydroxylation of the allylic C13 and of C7, an 
+unactivated secondary C–H next to the C8 quaternary centre. The 
+thesis generalisation that taxadienone 16 is oxidised “additionally 
+at C6” among the allylic positions (p 101), and the description of 
+C6 and C13 as “the most reactive positions” (p 102), therefore do 
+not hold for this substrate. Site selectivity here is set by how the 
+substrate sits in the active site, not by C–H bond strength; this 
+is the kind of mutation/position correlation the thesis hopes to 
+establish (p 102), and it needs the correct site.
+The thesis’ own data for the 1,3-di-epi series (318, 319; p 217) do 
+have the shifts of allylic 6-ols. If those assignments stand, invert­
+ing the C1/C3 configuration of the substrate switches the second 
+oxidation site from C7 to C6 with the same enzyme. That is a more 
+interesting result than a uniform “C6 and C13” pattern, and it 
+should be checked on the di-epi spectra, which were not supplied.
+The new stereocentre has the 7β-hydroxyl orientation found in 
+taxol, so the enzyme installs a taxol-type oxygenation directly; the 
+13-hydroxyl is β, epimeric to taxol’s 13α-oxygen, and would need 
+inversion for taxol-type side-chain attachment. Both statements 
+about taxol rest on general knowledge of its structure, not on data 
+in this package.
+5.2 Using and preparing the compound
+The two hydroxyls are chemically distinct: 13-OH is allylic, 7-
+OH is an equatorial secondary alcohol flanked by a quaternary 
+carbon. Selective oxidation or acylation should be planned on 
+that basis and not for two allylic alcohols. This is an expectation 
+from the structure; no reactivity data were supplied.
+BHT probably entered with stabilised ether used as eluent 
+(petrol/ether, thesis p 214) and co-elutes with the polar diol; this 
+origin is a hypothesis. BHT-free ether or re-chromatography 
+in another solvent system, and thorough drying, would give a 
+cleaner sample and an unobscured H7 multiplet.
+A radical-scavenging phenol at a quarter of an equivalent 
+matters if the sample is carried into oxidation chemistry or bio­
+logical assays, and the mass balance of the enzymatic reaction 
+(22 % + 32 % + 30 %) should be read with the yield caveat above.
+5.3 Reading the thesis data
+HRMS and IR (p 215) cannot distinguish the 6,13- and 7,13-diols; 
+the constitution rests on NMR alone. The NOESY argument of 
+Appendix D (p 253) remains valid for C13 but was applied to a 
+carbinol proton on the wrong carbon. The peak list of 315 (p 214) 
+deserves the same scrutiny: it contains no H10 entry, the multi­
+plets labelled H6 (2.61–2.54; 2.35, ddd, J = 15.5, 12.5, 4.0 Hz) have 
+the shifts and couplings of H10 in 16 and 316, “24.2 (C6)” matches 
+C10 of 316, and “29.9 (C10)” coincides with the hydrocarbon-
+grease line found here at 29.85 ppm. This is a hypothesis from the 
+printed list only; the 13-ol constitution of 315 is not in question.
+6 Established and uncertain
+Established by the supplied data. The constitution (hydroxyls on 
+C7 and C13; COSY, HSQC, HMBC and shift effects agree); the 
+7β,13β relative configuration (J values and NOESY); the complete 
+¹H/¹³C assignment including stereospecific methylene and gem-
+dimethyl assignments and both OH protons; the presence and 
+amount of BHT and ether; stability over 18 days.
+Not established. Absolute configuration (racemic substrate; de­
+scriptors are relative). Distances come from a single MMFF94 
+conformer of a medium-ring system and are used only to contrast 
+strong with absent contacts; the 7β assignment also rests on cou­
+plings. Integrals were not acquired under quantitative conditions. 
+The identity of the minor signals, the origin of BHT, and whether 
+the reported mass included it are unknown. The H7 NOESY col­
+umn has a peak near 1.90 ppm that could be H9a or Me-18 and is 
+not interpreted. The reassessment of 315 and the C6 assignment 
+in the di-epi series rest on printed thesis data only.
+7 Data and methods
+Bruker data, 500.3 MHz, CDCl₃, 298 K. Group 1 (14 May 
+2017): ¹H (zg30, 16 scans, 1 s delay), COSY (cosygpqf45), 
+edited HSQC (hsqcedetgpsp.3), ¹³C (zgpg30, 1024 scans), HMBC 
+(hmbcgpl2ndqf). Group 2 (1 June 2017): ¹H and phase-sensitive 
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+6 / 7
+
+
+SpecDeck
+NARRATIVE REPORT
+|
+7
+NOESY (noesygpph, 0.8 s mixing). Raw FIDs were reprocessed: 
+¹H with 0.3 Hz and ¹³C with 1.0 Hz exponential broadening, zero-
+filling and polynomial baseline correction; COSY and HMBC in 
+magnitude mode with sine-bell windows (2048 × 1024); HSQC 
+and NOESY phase-sensitive. NOESY significance is quoted in 
+units of the matrix noise σ (1.4826 × median absolute deviation); 
+cross-peak volumes are box sums. Model distances are from an 
+MMFF94-minimised structure of each candidate. Thesis pages 
+cited: 100–102 (results and discussion), 115–116 (general proce­
+dure), 119–120 (data for 16), 214–215 (procedure, 315 and 316), 
+216–218 (di-epi products), 253 (NOESY diagram). Every assign­
+ment and conclusion above is linked to its spectral evidence in the 
+accompanying SpecDeck report.
+SpecDeck report taxadienone-diol-316 · revision 14395359c5c0 · thesis: P. Fernández Rodríguez, D.Phil., Oxford 2017
+APPENDIX G.2
+|
+7 / 7
