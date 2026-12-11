@@ -1,0 +1,1214 @@
+Title: A General-Purpose Model for the Chemistry Discovery Cycle
+
+URL Source: https://arxiv.org/pdf/2612.15588v1
+
+Published Time: Fri, 11 Dec 2026 01:05:52 GMT
+
+Number of Pages: 54
+
+Markdown Content:
+# A General-Purpose Model for the Chemistry Discovery Cycle 
+
+Laura Mismetti 1,2,3 Mariana Alves 4 Carlo Baldassari 1,3,5 Rhyan Barrett 1,9 
+
+Sarah de Ruiter 1 Serafina Di Gioia 6 Mara Graziani 1,3 Flavia Iovane 4
+
+Anna Kelmanson 7 Rémi Schlama 3,7 Federico Zipoli 1,3 Uros Zivanovic 8
+
+Joana D. Amaral 4 Marta B. Afonso 4 Andreas Krause 2,3 Rui Moreira 4
+
+Cecília M. P. Rodrigues 4 Philippe Schwaller 3,7 Tiago Rodrigues 4
+
+Teodoro Laino 1,3 Jannis Born 1 Marvin Alberts 1,3 
+
+> 1
+
+IBM Research, Säumerstrasse 4, 8803 Rüschlikon, Switzerland 
+
+> 2
+
+Department of Computer Science, ETH Zürich, 8092 Zürich, Switzerland 
+
+> 3
+
+NCCR Catalysis, Switzerland 
+
+> 4
+
+Instituto de Investigação do Medicamento (iMed), Faculdade de Farmácia, Universidade de Lisboa, Av. Prof. Gama Pinto, 1649-003 Lisboa, Portugal 
+
+> 5
+
+Laboratory of Catalysis and Organic Synthesis (LCSO), EPFL, Lausanne, Switzerland 
+
+> 6
+
+Abdus Salam International Centre for Theoretical Physics (ICTP), Trieste, Italy 
+
+> 7
+
+Laboratory of Artificial Chemical Intelligence (LIAC), EPFL, Lausanne, Switzerland 
+
+> 8
+
+Scuola Internazionale Superiore di Studi Avanzati (SISSA), Trieste, Italy 
+
+> 9
+
+Wilhelm Ostwald Institute for Physical and Theoretical Chemistry, Leipzig University, Linnéstraße 2, 04103 Leipzig, Germany Correspondence to: laura.mismetti1@ibm.com , jab@zurich.ibm.com , marvinalberts@gmail.com 
+
+Abstract 
+
+We present GraniteChem, a chemistry assistant covering a wide task range across the chemistry discovery cycle, including general chemistry reasoning, molecular design, forward reaction prediction, retrosynthesis and spectroscopic structure elucidation. Built on Granite-3.3-8B, GraniteChem is trained on over 85B tokens via supervised fine-tuning (SFT) followed by Group Relative Policy Optimisation (GRPO) with shaped chemistry rewards. GraniteChem matches and often outperforms specialist models on their own tasks, while sustaining strong performance across all domains. In an experimental case study, GraniteChem designed two compounds against metabolic dysfunction-associated steatotic liver disease under selectivity and synthesisability constraints. One compound is a phenotypic hit, exhibiting strong dose-dependent anti-necroptotic activity in both mouse (EC 50 = 11.6 μM) and human (EC 50 = 12.7 μM) cells, with follow-up biochemical profiling consistent with allosteric RIPK3 modulation. 1arXiv:2612.15588v1 [physics.chem-ph] 4 Dec 2026 Keywords: General purpose models, LLMs, Chemistry Discovery Cycle, Shaped Rewards 
+
+## 1 Introduction 
+
+The chemical discovery cycle encompasses a broad set of tasks: reasoning over scientific knowledge, designing molecules with desired properties, predicting the outcomes of chemical reactions, and interpreting analytical spectra [1–3]. A single project moves from a proposed binder, to a route that makes it, to the spectra that confirm what was actually made. Specialised computational tools exist to address each of these tasks. However, these models do not generalise [4–19]. Each expects its own input representation, and none of these works can answer a query that spans more than one task. The growing capability of large language models (LLMs) suggests an alternative: a single model covering the full discovery cycle with a unified natural-language interface [20–23]. Existing approaches fall into two camps. General-purpose LLMs, such as Nemotron [24], Qwen [25] and others [26, 27], can address natural language chemistry questions but lack the depth required for tasks involving the manipulation of molecules such as reaction prediction or the interpretation of spectral data. Conversely, specialist models achieve strong performance on individual tasks but do not generalise. A retrosynthesis model has no notion of a spectrum, and a molecular generator cannot say whether the molecule it proposes can be made. Recent efforts to bridge this gap have produced LLMs specifically trained for scientific tasks including chemistry, fine-tuned or trained at scale on chemical literature, instructions, and multimodal data [28– 34]. However, none of these models covers all the tasks involved in a molecular design project, nor are they validated experimentally. Similarly, where reinforcement learning is applied [33, 34], the reward is typically a binary correctness or preference signal [34–38]. This reliance on simple reward signals is a major limitation, as it ignores the complexity of wet lab experimentation and does not allow for granularity in guiding the model. For example, with a simple binary reward, a design model that reproduces a known binder or a retrosynthesis model that only produces a single reaction with very costly building blocks would score well, albeit missing fundamental complementary objectives. As such, integrating chemical knowledge into the reward functions is essential [39]. In parallel, agentic approaches have augmented LLMs with external tools and execution capabilities, from expert-designed tools to robotic lab integration and retrieval-augmented reaction planning, to carry out chemistry tasks autonomously [21, 40–42]. While experimentally validated, these systems rely on general-purpose LLMs orchestrated through external tools rather than a dedicated chemistry language model. We present GraniteChem, a generalist chemistry model covering broad chemistry Q&A, protein-conditioned molecule design, forward reaction prediction, retrosynthesis, and structure elucidation from 1H and 13 C NMR spectra (see Figure 1 a). GraniteChem is trained from Granite-3.3-8B [43] with a four-stage pipeline: broad supervised fine-tuning, dedicated experimental NMR fine-tuning, GRPO [44] across chemistry domains, and a final text-adaptation step. Our central contribution 2Forward Reaction Prediction General Chemistry Q&A Retrosynthesis Structure Elucidation from NMR Protein-Conditioned Molecular Design 
+
+MAKE DESIGN 
+
+TEST ANALYSE 
+
+“Design a drug-like molecule with approximately 380 Da molecular weight for MVQK…GDHA (pIC50: 6.0). Build around *C(C)(C)O with a Pyridine group.“ 
+
+> User:
+
+GraniteChem: 
+
+“Drug molecule: CC(C)(O)c1cc(Nc2ncnc(NC(=O)c3cc c(F)cc3)n2)ccn1” “Predict the product of the reaction: COc1cccc(B(O)O)c1.Cc1cc(NS(=O) (=O)c2ccc(Br)cc2)on1“ User: 
+
+GraniteChem: 
+
+“COc1cccc(-c2ccc(S(=O)(=O)Nc3cc(C)no3)cc2)c1” “Predict the reaction producing COc1cccc(c2ccc(S(=O)(=O)Nc3cc (C)no3)cc2)c1“ User: 
+
+GraniteChem: 
+
+“COc1cccc(B(O)O)c1. Cc1cc(NS(=O)(=O)c2ccc(Br)cc2)on1” 
+
+> User:
+
+GraniteChem: 
+
+“Based on the spectroscopic data, the SMILES is O=C1CCN(Cc2ccccc2)CC1” “What is the conjugate acid of the H2PO4- ion? A: HPO42- B: H2PO4-C: H3PO4 D: PO43- . 
+
+> User:
+
+GraniteChem: 
+
+“…adding a proton to H2PO4- gives H3PO4… C” 
+
+> MW 368 Da pIC50 8.25 DFRscore 2.23 pyridine *C(C)(C)O
+> HPO 42 -
+> H2PO 4-
+> H3PO 4
+> PO 43 -
+
+C
+
+“Complete spectroscopic analysis shows a chemical formula of C12H15NO with 1H-NMR at 7.40 | 7.35 | 7.33 | … | 2.50 | 2.44 | 2.37 and 13C-NMR at 208.6 | … |41.2. Identify the structure as SMILES.“     
+
+> + C 12 H15 NO
+> 13 C NMR 1H NMR
+> δ(ppm) δ(ppm)
+> +
+
+A
+
+BCD
+
+> MW 380 Da pIC50 6.0 pyridine *C(C)(C)O Affinity for:
+> +
+
+BASE MODEL 
+
+granite-3.3-8B 
+
+Stage 1 
+
+SFT 
+
+> Broad chemistry & reasoning
+
+GraniteChem 
+
+Stage 2 
+
+NMR fine-tune 
+
+Experimental NMR 
+
+Stage 3 
+
+GRPO 
+
+Shaped chemistry rewards 
+
+Stage 4 
+
+Text GRPO 
+
+Adaptation to Q&A 
+
+Supervised fine-tuning Reinforcement Learning 
+
+General reasoning + chemistry data (reactions, mol. design, simulated NMR) NMRGym (13 C and 1H + 13 C) + 10% previous data Molecular design, retrosynthesis, NMR prompts Chemistry Q&A prompts 
+
+• multi-property 
+
+• route diversity 
+
+• Spectral HOSE 
+
+• set-F1 
+
+• format 
+
+• length 
+
+Data: Rewards: Figure 1: (a) GraniteChem across the discovery cycle. The main tasks the model covers, grouped by the stage of the Design–Make–Test–Analyse cycle they serve, each with a representative prompt and the model’s own answer. Design : protein-conditioned molecular design, where a protein sequence and a set of property constraints (molecular weight, affinity, functional group, scaffold fragment) yield a candidate ligand annotated below with the properties the proposed molecule actually achieves. Make : the same reaction read in both directions, forward prediction of the product from the reactants and retrosynthetic prediction of precursors from the product. Test : structure elucidation, recovering a structure from a molecular formula and tabulated 1H- and 13 C-NMR chemical shifts. Analyse : general chemistry question answering. Prompts and answers are shown abridged. (b) Training pipeline. The four stages, from the Granite-3.3-8B base model to the released GraniteChem: broad supervised fine-tuning, experimental NMR fine-tuning, GRPO with shaped chemistry rewards, and a final text adaptation stage on multiple-choice questions. The data entering each stage are shown above it and the reward terms driving the two RL stages below. is a generalist chemistry LLM that spans all stages of the discovery cycle and is prospectively 3experimentally validated end to end. To achieve this, GraniteChem is trained with chemistry-aware reward functions that teach distinct chemical knowledge about molecular design, synthesis planning and structure elucidation. Among existing literature, GraniteChem is the only model that is competitive across all tasks of the discovery cycle, delivering capabilities that previously required an ensemble of task-specific systems. We validate the performance of the model in a prospective drug discovery case study: GraniteChem, prompted with the protein sequence of RIPK3, a target in metabolic dysfunction-associated steatotic liver disease (MASLD) [45], proposed candidate modulators under composition and synthesisability constraints, and planned their syntheses. Of the two compounds selected for synthesis, one showed strong dose-dependent anti-necroptotic activity in murine and human cells despite negligible structural similarity to known RIPK3 binders. To reveal the compound’s mechanism of action, we performed extensive downstream experimental analysis (biochemical assays against RIPK3 and RIPK1 as well as a RIPK3 pathway immunoblotting test), which is suggestive of allosteric RIPK3 modulation. 
+
+## 2 Results 
+
+2.1 A single model across the discovery cycle 
+
+The discovery cycle spans design, synthesis and characterisation, but the computational tools that support it are fragmented: a generative model proposes a molecule, a separate reaction model plans its synthesis, and a third system assigns its spectrum. Each is trained, deployed and maintained independently, and none can handle a question that crosses the domains. GraniteChem is an 8B parameter foundation model for chemistry, post-trained on over 85B tokens, that is capable of aiding chemists in all of these stages. It performs protein-conditioned molecular design, forward reaction prediction from a given set of reagents, retrosynthesis prediction for a target product, structure elucidation from 1H- and 13 C-NMR spectra, and general chemistry question answering. Figure 1 a) shows a representative prompt for each of those tasks together with the model’s answer. We train GraniteChem with a four-stage pipeline (see Figure 1 b). Starting from Granite-3.3-8B-Base [43], we (i) run a broad supervised fine-tune (SFT) phase that instils both chemistry competence and general reasoning; (ii) add a dedicated NMR fine-tune that adapts the model to experimental spectra; (iii) optimise the chemistry tasks using GRPO with chemistry-specific reward functions; and (iv) end with a reasoning focused GRPO stage that improves performance on text benchmarks. Each stage initialises from the previous one. A detailed description of the data, pipeline stages and training setup can be found in Appendix 4. Benchmarked against open generalist LLMs, chemistry-specialist LLMs and task-specific baselines, GraniteChem is the only model that is competitive across all tasks (see Figure 2 a). General-purpose LLMs remain ahead on text, but fail outright on the tasks that require manipulating molecules. Specialist models can match GraniteChem on single tasks, but cannot address the other tasks at all. 4We report the per-task results, together with the reward functions that produce them, in Section 2.3. Benchmarks establish that the model reproduces known chemistry, while the real test is whether the model can actually aid chemists in the lab. To this end, we used GraniteChem in the development of a novel binder for RIPK3 (Section 2.2). 
+
+2.2 From benchmark to the lab: anti-necroptotic compound design for metabolic dysfunction-associated steatotic liver disease 
+
+Metabolic dysfunction-associated steatotic liver disease (MASLD) affects an estimated 38% of adults worldwide, with the percentage projected to rise to more than 55% beyond 2040 [49]. Necroptosis, a regulated form of cell death executed by RIPK1, RIPK3 and MLKL, is elevated in MASLD livers. Compounds with anti-necroptotic activity have been shown to be protective in preclinical models. There is no approved therapy that targets hepatocyte death directly. This renders RIPK3 an attractive but relatively unexplored target [45]. We selected RIPK3 as a prospective test of GraniteChem’s molecular-design capabilities. We prompted GraniteChem to design a binder for RIPK3, while respecting constraints on target affinity, molecular weight, functional groups and fragments, yielding 10,000 unique candidate structures. Filtering for validity, novelty and predicted synthesisability left 9,852 candidates. As an orthogonal check we predicted the affinity via Boltz [50] and then used GraniteChem itself to propose synthesis routes for the top 1,500. Both design and synthesis planning were thus carried out by the same model. Restricting the set to routes requiring no reagents beyond those already available in-house narrowed it to five compounds. Two candidates, SWAI1 and SWAI3, were synthesised in one and two steps respectively (see Figure 3 and Appendix B for details). Both are structurally distinct from known RIPK3 binders, sharing a Morgan Tanimoto similarity below 0.3 with their nearest neighbours in the literature. We first quantified phenotypic rescue from induced necroptotic cell death, the disease-relevant endpoint motivating the design campaign. SWAI3 showed clear dose-dependent cytoprotection in both murine L929 and human HT29 cells, with relative EC 50 values of 11 .6 and 12 .7 μM, respectively (see Figure 3 a). A marked inhibition of mouse RIPK3 phosphorylation (p-RIPK3) was also observed in Western blots at a compound concentration of 30 μM ( n = 3 , p = 0 .057 , after 24 hours, see Figure 8 for details). Interestingly, only weak effects on phosphorylation of MLKL (p-MLKL), the terminal necroptosis pathway effector, were observed under the same experimental conditions. This observation suggests that the phenotypic effect exerted by SWAI3 is linked to RIPK inhibition. SWAI1 was markedly weaker, showing no appreciable activity in L929 cells and only partial protection in HT29 cells (EC 50 = 34 .1 μM; see Figure 3 b). To gain insights into the mechanism of action of SWAI3 and SWAI1, we next profiled both compounds against RIPK3 in biochemical functional assays. The motivation was to interrogate whether the functional effects could be linked to competition with ATP within the kinase’s binding pocket or whether inhibition was due to recognition of an allosteric pocket (see Figure 3 c). At 100 μM, both SWAI1 and SWAI3 5Figure 2: Performance of GraniteChem. (a) Overview. Each axis is one task, reporting its headline metric normalised per task to the best model. GraniteChem is the only model that performs competitively across all five tasks. (b) Molecular design. Satisfaction rate for each constraint type. 
+
+(c) Forward reaction prediction. Fraction of reactions whose product is predicted correctly, at pass@1/5/10. (d) Retrosynthesis. Round-trip consensus@1/5/10. (e) Route diversity. Mean number of distinct disconnections proposed per target; the dotted line at 1 marks a model that always returns the same single route. (f ) NMR structure elucidation. Exact-match accuracy at pass@1/5/10 on 1H+ 13 C de novo elucidation. (g) Chemistry Q&A. Accuracy on the chemistry subsets of MMLU [46] and MMLU-Pro [47], and on ChemBench [48]. (h) Overall chemistry score vs. model size. Mean of forward pass@1, retrosynthesis RT@1, and Q&A accuracy, against parameter count (log scale). produced only weak RIPK3 inhibition. As cross-reactivity between RIPK3 and RIPK1 has been reported for necroptosis-modulating kinase inhibitors [51], we additionally profiled both compounds 6-3 -2 -1 0 1 2 3050 100 150 Log [Compound] , μM 
+
+> AK release
+> (Fold change to TNFα, %)  SWAI3
+
+a SWAI3 323.07 Da 
+
+L929 (murine) HT29 (human)   
+
+> Rel. EC50: 11.55 μM 95% CI = 5.38 to 107 μM Abs. EC50 = 13.82 μm 95% CI = 8.61 to 22.5 μM
+> N=3 N=2
+> SWAI1 352.09 Da
+> N=3 N=3
+
+bRIPK3 RIPK1       
+
+> -3 -2 -1 0123050 100 150 Log [Compound] , μM
+> AK release
+> (Fold change to TNFα, %)  SWAI3
+> Rel. EC50 = 12.73 μM 95% CI = 4.5 to – μM Abs. EC50 = 84.62 μm 95% CI = 37.66 to 488.1 μM
+
+c              
+
+> -3 -2 -1 012360 70 80 90 100 110 Log [Compound] , μM
+> AK release
+> (Fold change to TNFα, %)  SWAI1
+> -3 -2 -1 0123020 40 60 80 100 Log [Compound] , μM
+> AK release
+> (Fold change to TNFα, %)  SWAI1
+> Rel. EC50 = 34.08 μM 95% CI = 6,63 to – μM
+> Ctrl SWA1 SWA3 050 100 150
+> RIPK-1 activity (%, Mean ± SEM)
+
+Figure 3: Experimental evaluation of prospectively designed anti-necroptotic compounds. (a–b) Cellular dose–response profiles of SWAI3 ( a) and SWAI1 ( b) in murine L929 and human HT29 cells. Necroptosis was induced with TNF-α (10 ng mL −1) in L929 cells and with TNF-α (20 ng mL −1)+ Z-VAD ( 10 μM) + BV6 ( 250 nM ) in HT29 cells. Compounds were tested in a 10-point concentration series from 0.0075 μM to 150 μM. Cytotoxicity was quantified after 24 h from adenylate-kinase release using the ToxiLight assay and normalised to the necroptosis-induced control. Curves denote four-parameter logistic fits used to estimate EC 50 values. N = 3 for SWAI3/L929, N = 2 for SWAI3/HT29, and N = 3 for both SWAI1 conditions. (c) Top: Biochemical kinase profiling of SWAI1 and SWAI3. RIPK3 activity was measured over a 10-dose, three-fold serial dilution up to 
+
+100 μM compound at 1 μM ATP. Shown is inhibition at 100 μM, calculated relative to DMSO-treated enzyme activity; bars indicate the mean of two measurements and symbols show them individually. IC 50 values were not fitted because residual RIPK3 activity at the highest concentration remained above the assay’s 65% fitting threshold. Bottom: RIPK1 activity was assessed independently using an ADP-Glo enzymatic assay at 5 μM compound, 50 μM ATP, and 75 nM RIPK1; activity was normalised to the uninhibited control. against RIPK1. Neither compound inhibited RIPK1 in the complementary assay performed at 5
+
+μM, ruling out potent RIPK1 inhibition and arguing in favour of SWAI3’s selectivity. Moreover, neither compound shows a prototypical hinge-binding motif that could motivate recognition of the ATP-binding pocket. SWAI3 inhibition of CK1 kinases (CK1a1, CK1d, CK1epsilon) has been excluded, supporting successful selectivity. Altogether, these observations are consistent with the hypothesis of SWAI3 being a phenotypic hit, inducing a non-ATP-competitive, allosteric modulation of RIPK3. Assay results and synthesis procedures can be found in Appendix B. We emphasise that SWAI3 is a hit rather than a lead, and the double-digit micromolar potency leaves room for optimisation. However, what the result establishes is that GraniteChem, prompted with a protein sequence and a set of medicinal-chemistry constraints, produced a synthesisable and structurally novel compound that rescues cells from necroptotic death in two species. No 7general-purpose or chemistry-specialist LLM we evaluated is capable of this task, nor is the base model before reinforcement learning. The following section describes the reward functions that enabled this performance, and the ablations that quantify their contribution. 
+
+2.3 Shaped chemistry-specific rewards enable learning during GRPO 
+
+GRPO samples a group of rollouts per prompt and conditions the model to prefer those scoring highest within the group. Because advantages are normalised by the within-group standard deviation, a prompt whose rollouts all receive the same reward does not contribute to the gradient. Under an exact-match reward, the only kind so far applied to chemistry [34], this happens when all rollouts are either correct or incorrect. Easy prompts stop teaching the model once it has learned them, and hard prompts never teach the model anything. A shaped reward can recover signal in these scenarios. It can separate incorrect rollouts that are close to the target from those that are far from it and steer the rollouts towards the preferences of chemists. This requires either that a task allows many valid answers, or, if it has a single correct answer, that a measure of how wrong a candidate is can be defined. Molecular design and retrosynthesis meet the first condition, and we build reward functions that favour designing molecules that are synthesisable and encourage diverse disconnections during retrosynthesis. Structure elucidation has a single correct answer and the spectrum predicted for a candidate can be compared against the observed peaks, providing a distance measure. Forward prediction also has a single correct answer but we found no measure of partial correctness that improved exact-match accuracy. We therefore did not optimise it using GRPO, and the presented results reflect the SFT performance (see Appendix A.4 for discussion). For each of the tasks we discuss the reward function, isolate its contribution via single-task ablations from the pre-RL Stage 2 checkpoint, and place the jointly trained model against specialist and LLM baselines. 
+
+2.3.1 Molecular design: Gating a noisy affinity oracle behind structural constraints 
+
+We phrase molecular design as a protein-conditioned generation task. The prompt contains a protein sequence together with one or more constraints, and the model’s task is to propose a binder that satisfies them. Constraints include the binding affinity (present in all prompts), target molecular weight, one or more functional groups, and fragments specified as SMARTS strings. Prompts in the held-out test set specify an average of 4.4 constraints. For SFT (Stage 1 and 2) we sample protein–binder pairs from BindingDB [52] and derive the constraints from the known binder. The reward combines terms with very different reliability. Molecular weight, functional groups and fragments can be calculated exactly, whereas affinity is predicted by a BiMCA model [9] trained on BindingDB with a held-out MAE of 0.99 pIC50. Rewarding the affinity directly would allow the model to exploit the noisy affinity model while trading off the molecular constraints. We therefore gate the affinity term, forcing the model to first learn the molecular constraints before optimising affinity: 8Figure 4: GRPO Rewards ablations. (a) Molecular design constraint satisfaction. Every component of the molecular block improves concurrently, molecular weight, functional groups, requested fragment and synthesisability, and the strict joint success rate over all constraints rises 
+
+∼13 × over the run ( 0.008 → 0.106 ). (b) Affinity shortfall. The shortfall MAE falls from 1.19 
+
+to ∼0.80 pIC50 and then flattens. The shaded region lies below the BiMCA oracle’s own held-out MAE. (c) Retrosynthesis consensus accuracy. For all three rewards RT@1 rises strongly over the course of training. (d) Route diversity. It considerably improves only when integrated in the reward. (e) NMR structure-elucidation de novo pass@1 over ten epochs of GRPO with the spectral-consistency reward. Pass@1 rates improve monotonically. (f ) Mean group reward. The HOSE-code spectral reward climbs steadily across the full run, whereas the similarity-based reward (grey) is flat from the start and its run was stopped early. The insets zoom the first half epoch of each: the spectral reward is already rising there, the naive one only fluctuates. The similarity reward’s distribution is near-binary (see Figure 7).                         
+
+> Rmol_design =
+> ⎧⎪⎪⎪⎪⎨⎪⎪⎪⎪⎩
+> Rmol +raff if novel and Rmol >0.6,Rmol if novel and Rmol ≤0.6,
+> 0otherwise,
+> Rmol =rMW +rFG +rfrag +rsynth ∈[0 ,1] .(1)
+
+The molecular block ( Rmol ) rewards the target molecular weight ( rMW ), the requested functional groups ( rFG ) and the requested fragment ( rfrag ), together with synthesisability ( rsynth ), assessed as a DFRscore below 3 [53]. The four terms sum to at most 1. The affinity term raff uses a shortfall MAE against the requested value, which penalises candidates that fall short of the target and ignores those that exceed it. Gating at Rmol > 0.6 forces the model to satisfy the verifiable constraints before 9affinity is scored at all. Novelty is enforced by giving no reward to candidates within a Tanimoto similarity of 0.8 of any BindingDB binder. Full details are given in Appendix 4.4. We evaluate on 10,000 prompts containing proteins from BindingDB [52]. In a single-task ablation from the pre-RL Stage 2 checkpoint, GRPO lifts the joint success rate, defined as satisfying every constraint in the prompt, from 0.8% to 10 .6% . Every component of the reward improves concurrently (see Figure 4 a), and the shortfall MAE falls from 1.19 to ∼0.80 pIC50 (see Figure 4 b), approaching the oracle’s own held-out one-sided error of 0.69 pIC50 (see Table 4). Trained jointly on all tasks and after text adaptation, GraniteChem reaches a joint success rate of 
+
+7.6% (Figure 2 b). GraniteChem is the only model evaluated with a non-zero joint success rate on our test set. Every general-purpose and chemistry LLM scores 0. Considering the synthesisability and affinity criteria alone, GraniteChem satisfies both in 28% of cases, against 5% for ether0 [34]. Full numerical results for GraniteChem and all baselines are given in Appendix A.3. 
+
+2.3.2 Retrosynthesis: Optimising accuracy and diversity concurrently 
+
+A retrosynthesis step consists of a model proposing the precursors for a given product. During SFT we train on reactions from Pistachio [54]. Since many precursors can yield the same product, exact-match evaluation against the recorded reaction penalises valid alternatives [55]. We therefore use the round-trip accuracy [55]: a precursor set counts as correct if a frozen forward model regenerates the target product from it. However, correctness alone is not sufficient. A single retrosynthesis step may be chemically valid yet unusable, either because a reagent is unavailable or because the disconnection leads to a dead end when a multistep route is assembled. We therefore add a diversity bonus to the round-trip reward. The round-trip reward is computed with a frozen forward model, a 15M-parameter T5 trained for this work (Section 4.6.3) and diversity is assessed with RXNMapper [56]. Each correct rollout earns rcorrect = 1 .0 plus a diversity bonus rdiversity , shared equally among all rollouts proposing the same route. A route found by many rollouts thus receives a small bonus, while a unique route receives the full 0.5:         
+
+> Rretro =
+> ⎧⎪⎨⎪⎩
+> rcorrect +rdiversity if the rollout is correct,
+> 0otherwise. with rdiversity =0.5#rollouts sharing this route (2)
+
+Full details on the reward function can be found in Section 4.4. A similar reward using DRFP reaction fingerprints [57] instead of RXNMapper disconnections is reported in Appendix A.5.2. We evaluate on the same test set as Toniato et al. [11], sampling ten generations per target and reporting consensus RT@ k, the fraction of targets for which at least one of k predictions is correct. Since the model could learn to exploit the forward model used during GRPO, our evaluation uses two different and larger models: a 60M-parameter T5 trained for this work and the Molecular Transformer adapted from Toniato et al. [11]. A precursor set counts as correct only when both agree. We additionally report route diversity, the mean number of distinct disconnections among correct generations. 10 In single-task ablations from the pre-RL Stage 2 checkpoint, both a reward without the diversity bonus and one including it, substantially improve consensus round-trip accuracy. Adding the diversity bonus raises route diversity from 4.52 to 5.92 while costing ∼1 percentage point of consensus accuracy (see Appendix A.5.2). Trained jointly on all tasks and after text adaptation, GraniteChem matches the Molecular Trans-former on consensus round-trip accuracy, while proposing 1.5× as many distinct valid routes (see Figure 2 d) and e). It outperforms all other specialists and LLM baselines. We note that Gran-iteChem uses sampling-based generation whereas the Molecular Transformer uses beam search. An ablation of the decoding strategies is reported in Appendix 4.5. Additional results on USPTO-50k [58] and Orderly [59] are detailed in Appendices A.5.3 and A.5.4. 
+
+2.3.3 NMR elucidation: a spectral term is what makes the task learnable 
+
+In contrast to the previous tasks, structure elucidation has a single correct answer. When sampling eight generations for each prompt using the Stage 2 model, the model mostly either identifies the correct molecule in all eight rollouts or proposes eight incorrect molecules (see Figure 5). As such we need to build a shaped reward function that can assess whether a given molecule is close to the target molecule or not. We compare two rewards. The first scores the Tanimoto similarity between the predicted and the true structure and adds a bonus for exactly matching the ground truth. The second adds spectral agreement to the first reward. A fast HOSE-code lookup predicts a candidate’s 
+
+> 13
+
+C shifts, and the reward measures how well they explain the observed peaks. To this spectral score we add a penalty for candidates that fit the peaks while being structurally dissimilar. If a given candidate has an invalid SMILES string or does not match the molecular formula it receives no reward:          
+
+> RNMR =
+> ⎧⎪⎨⎪⎩
+> rspec +rsim −rhack +rexact if valid and formula-correct,
+> 0otherwise. (3)
+
+Both spectral ( rspec ) and similarity ( rsim ) terms contribute at most 1.0, with the exact-match bonus adding another 0.5. The anti-hack penalty ( rhack ) applies when a candidate matches the peaks while being dissimilar to the target. Full details are given in Section 4.4. We evaluate on the NMRGym scaffold-split test set [60], reporting pass@1/5/10 exact-match accuracy from experimental 1H and 13 C spectra. In a single-task ablation from the pre-RL Stage 2 checkpoint, the spectral reward improves exact match monotonically over all ten epochs (see Figure 4 e). The alternative reward combining Tanimoto similarity with the exact-match bonus produces no learning at all: mean reward and exact match stay flat across the entire run (see Figure 4 f). Here the reward almost always varies within a group, so the absence of learning cannot be explained by vanishing gradients. Instead, the reward is simply not informative for the problem at hand. The distribution of Tanimoto similarities across the rollouts is near-binary, with a mode at 1.0 for structures the 11 supervised model already recovers and most of the remaining mass below 0.2 (Figure 7). Tanimoto similarity carries little chemical meaning below 0.3 and ranking incorrect rollouts against one another therefore ranks noise [61]. At the same time, where the ranking is meaningful, it points in the wrong direction. The NMR shifts depend on the local electronic environment of each nucleus, so a candidate closer to the target in fingerprint space does not necessarily have a spectrum that better explains the observed peaks. Trained jointly on all tasks and after text adaptation, GraniteChem demonstrates comparable performance to NMRMind [62], whereas no open generalist or chemistry LLM scores above zero (see Figure 2 f). Since GraniteChem derives the structure directly from the spectrum and the molecular formula, without a reference database or spectral-matching search, we compare against de novo 
+
+specialists [19, 62–64]. Full results including retrieval-based systems are given in Appendix A.6. 
+
+2.3.4 The cost and benefit of a single model 
+
+Each reward above was validated in isolation, but GraniteChem is trained on all tasks at once, with a final GRPO stage to improve performance on text benchmarks. Both steps have a cost: joint training reduces design success from 10 .6% to 9.7% , and text adaptation further reduces it to 7.6% 
+
+while leaving retrosynthesis and elucidation unchanged (see Table 8). In return, the capabilities of multiple specialist models are combined into a single model. 
+
+## 3 Conclusion 
+
+GraniteChem shows that an 8B model post-trained with dense, chemistry-aware rewards can cover the discovery cycle end to end rather than one task at a time. It matches a dedicated reaction specialist on retrosynthetic round-trip consensus while recovering substantially more distinct routes, reaches specialist-level structure elucidation from experimental NMR spectra, and is the only model evaluated with non-zero success on constrained protein-conditioned design. The same model was used to design a compound, plan its synthesis, and produce a structurally novel molecule that rescues cells from necroptotic death in two species. The performance of GraniteChem thus transfers from benchmarks to the wet lab, and capabilities that previously required an ensemble of separately trained and deployed systems are delivered through a single natural-language interface. Our ablations attribute these gains to the reward design rather than the RL algorithm or the backbone, and the results on structure elucidation show that a misaligned reward produces no learning whatsoever. The three rewards each encode a distinct piece of chemical knowledge: that a design candidate must satisfy heterogeneous requirements jointly rather than trade one against another, with the noisy affinity oracle earned only after the exactly computable constraints are met; that a retrosynthesis model should offer a spread of distinct disconnections rather than one verified route, since a valid step can still be unusable downstream; and that a candidate structure must explain the observed peaks rather than merely resemble the answer. 12 The work presents also some limitations. First of all, shaped rewards are not universally available. For forward reaction prediction we found no measure of partial correctness that improved exact-match accuracy, so the task was left at its supervised performance. Consequently, this approach may not be applicable to tasks with a single correct answer and no natural distance measure. Moreover, the rewards inherit the errors of the frozen models they are built on: the binding-affinity oracle, the synthesisability classifier, the small forward-reaction verifier and the chemical-shift predictor, they all introduce errors. The model can then only be pushed as far as these proxies are faithful. Finally, on the hardest tasks absolute performance leaves clear headroom. Most design generations still miss at least one requested property, and de novo elucidation, while competitive with de novo specialists, remains well short of systems that search a structure database. Generalism also carries a measurable price. Joint training costs some design success relative to the single-task ablation, and the final text-adaptation stage costs more; even afterwards, chemistry Q&A accuracy remains below that of comparable general-purpose models on the harder benchmarks. One model is more convenient than an ensemble, but convenience is not free. Infusing the reward function design with domain knowledge is what let GraniteChem cover this range of tasks, and the same approach should take it further. Structure elucidation can be extended to additional modalities such as IR, 2D NMR and mass spectrometry. Retrosynthesis rewards can score complete multistep routes and the availability of their building blocks, instead of judging one disconnection at a time. And the proxy oracles can be replaced by better-calibrated models or, where the feedback cycle is short enough, by measured outcomes, closing the loop from designed molecule to assay result to reward. 
+
+## 4 Methods 
+
+4.1 Tasks 
+
+Protein-constrained molecular generation is formulated as a conditional generation problem. Given a protein sequence, in plain text, and a set of desired properties – molecular weight, required functional groups, a scaffold fragment and a target binding affinity (pIC50, see Section 4.5) – the model must generate a valid SMILES string of a candidate ligand. SFT training prompts are built from BindingDB [52]. Each protein–ligand pair supplies the protein sequence and the measured affinity. The requested molecular weight, functional groups and scaffold fragment are derived from the reference ligand, so every prompt has at least one molecule that satisfies it. Prompts always contain a protein sequence and request a binding affinity but otherwise vary in the number of constraints. In total 532,922 prompts are constructed from BindingDB. For the reinforcement learning stage we construct 1,000,000 synthetic training samples by randomly sampling a protein from BindingDB as well as a desired binding affinity and constraints. We evaluate the molecular design task on a held-out set of 10,000 protein-conditioned prompts also 13 constructed synthetically. Because the objective is the generation of a molecule fulfilling multiple constraints, we report a joint success rate in addition to the per-constraint satisfaction rates and the affinity-shortfall MAE (see Section 4.5). 
+
+Forward reaction prediction involves predicting the most likely product of a chemical reaction given a set of precursors. Reagents and reactants are supplied as SMILES and the model predicts the product as a SMILES string as well. We train and evaluate GraniteChem on the Pistachio dataset [54], following the train/test splits of Toniato et al. [11]. The training split contains 2,301,857 samples and the test split contains 127,919 samples. We report pass@ k (see Section 4.5) accuracy for k ∈ { 1, 5, 10 } together with the fraction of syntactically valid outputs (validity). 
+
+Retrosynthesis is the inverse of forward prediction. Given a target molecule as a SMILES string, the model predicts the reactants and reagents required to synthesise it. We train and evaluate this task on the same splits of Pistachio [11, 54] as the ones used for forward prediction. We report round-trip consensus RT@ k for k ∈ { 1, 2, 5, 10 } together with route diversity (see Section 4.5). 
+
+Structure elucidation consists of predicting a molecule’s structure from a given spectrum. Here we consider the 1H and 13 C spectra (separately and combined), given as structured text sequences of chemical shifts, multiplicities, and integrals, alongside the molecular formula. SFT training proceeds in two stages. In the first SFT stage we use 750,000 simulated 1H- and 13 C-NMR spectra from the Multimodal Spectroscopic Dataset [65]. In a dedicated second stage we then fine-tune on 
+
+∼99 k experimental 1H- and 13 C-NMR spectra from NMRGym [60]. We evaluate the model on the NMRGym test set [60], reporting pass@ k accuracies (Section 4.5). This benchmark has a scaffold split and as such is substantially harder than a random split. Additional evaluations on the Alberts [14] and AstraZeneca [66] datasets can be found in Section A.6 and Table 18. 
+
+Chemistry Q&A We assess reasoning on general chemistry topics on three different benchmarks of increasing difficulty including MMLU [46] and MMLU-Pro [47], restricted to their chemistry subsets, as well as ChemBench [48]. All three were decontaminated against the training pools of both the SFT and GRPO stages (see Section 4.3). 
+
+Tasks trained but not evaluated Stage 1 additionally trains on reagent prediction, 1H-only structure elucidation, protein binding affinity prediction and synthesis procedure generation (Table 2). These form part of the training mixture but lie outside the scope of this paper’s evaluation, and none of them is carried into the RL stages. 
+
+4.2 Datasets and training mixtures 
+
+Table 1 lists the evaluation benchmarks, task format and scoring for each of the different tasks. Table 2 and Table 3 describe the training mixtures for the SFT and GRPO stages respectively. 14 Table 1: Evaluation benchmarks, together with the task format and the scoring rule used for each. All pass@ k numbers use 10 samples per prompt at temperature 1.0 (Section 4.5).                                                                       
+
+> Benchmark Task nScoring Molecular design protein + properties →SMILES 10,000 multi-property success +component rates Forward reaction (Pistachio) reactants →product 127,919 canonical exact-match, pass@ k, validity Retrosynthesis (Pistachio) product →reactants 127,919 round-trip consensus pass@ k+ route diversity NMRGym 13 Cformula + 13 C→SMILES 27,054 exact-match (stereo stripped), pass@ k
+> NMRGym 1H+ 13 Cformula + 1H/ 13 C→SMILES 27,054 exact-match (stereo stripped), pass@ k
+> NMR-Alberts formula + 1H/ 13 C→SMILES 15 exact-match (stereo re-tained), pass@ k
+> NMR-AstraZeneca formula + 1H/ 13 C→SMILES 34 exact-match (stereo re-tained), pass@ k
+> MMLU-chem MCQ →letter(s) 303 accuracy MMLU-Pro-chem MCQ →letter(s) 1,132 accuracy ChemBench MCQ →letter(s) 2,785 fraction correct
+
+GraniteChem is trained on a diverse collection of datasets spanning general instruction following and chemistry-specific tasks. For general language understanding and instruction following, we use the following datasets: the Tulu 3 SFT mixture [67], a collection of approximately 939k instruction-response pairs drawn from a diverse set of open-source datasets spanning chat, reasoning, coding and multilingual tasks; and the Nemotron Post-Training Dataset [68], containing 25.7M samples, which we filter to obtain 1,358,579 samples from its STEM subset that are tangentially related to chemistry and 610,393 samples drawn from its math subset. We additionally include a Q&A dataset generated from ChemRxiv papers containing 79,515 samples. For chemistry-specific tasks, we use the datasets already described above: BindingDB [52] for the molecular design task, Pistachio [54] for the forward reaction and retrosynthesis tasks, the Multimodal Spectroscopic Dataset [65] for simulated spectroscopic data and NMRGym [60] for experimental NMR data. 
+
+4.3 Training pipeline 
+
+GraniteChem is built on Granite-3.3-8B-Base [43] and trained via a four-stage pipeline, as shown in Figure 1 b). Each stage is initialised from the previous best checkpoint: (1) a broad supervised fine-tune on chemistry and general-reasoning data; (2) a dedicated NMR fine-tune; (3) GRPO on the chemistry tasks with shaped, task-specific rewards explained in Section 4.4; and (4) a final text-adaptation GRPO stage for text understanding. All stages were trained using the AdamW optimizer ( β1 = 0 .9, β2 = 0 .999 , ϵ = 10 −8, no weight decay) with gradient clipping at 1.0. 15 Table 2: Stage 1 SFT data mixture. The chemistry corpora dominate the row counts but are short, while the general-reasoning corpora carry ∼89% of the tokens. Token totals are estimated from a 20k-row-per-file sample. Row counts are exact.                                     
+
+> Dataset Task Examples ∼Tokens
+> Chemistry (row-heavy, short)
+> rxn_fwd_train Forward reaction 2,301,857 364M
+> rxn_retro_train Retrosynthesis 2,301,857 369M
+> rxn_rsc_train Reagent prediction 1,960,092 322M
+> mol_generation_train Protein-conditioned design 532,922 278M
+> nmr_13C_sim 13 C elucidation (simulated) 750,000 146M
+> nmr_1H_13C_sim 1H+ 13 C elucidation (simulated) 750,000 231M
+> procedure_train Synthesis procedure generation 243,175 120M
+> chemrxiv_qa Chemistry QA 79,515 24M
+> General reasoning (token-heavy)
+> nemotron_stem STEM reasoning CoT 1,358,579 7.33B
+> nemotron_math Math reasoning CoT 610,393 7.17B
+> tulu General instruction following 611,544 573M
+
+Table 3: Stage 3 GRPO task mixture. Integer weights duplicate each pool to concentrate the RL budget on the harder, higher-value tasks, giving ∼13 .7M weighted prompts per epoch. Prompts are counted after difficulty filtering.                     
+
+> Dataset Task Raw prompts Weight Effective (%)
+> mol_affinity_grpo_train_v2 Protein-conditioned design 1,000,000 ×88.0M (58%)
+> rxn_retro_train Retrosynthesis 1,866,804 ×23.73M (27%)
+> 1H_13C_train_grpo 1H+ 13 C elucidation 98,079 ×10 0.98M (7%)
+> 13C_train_grpo 13 C elucidation 98,099 ×10 0.98M (7%)
+
+Stage 1 – Broad Supervised Fine-Tuning The first stage instils both chemistry competence and general reasoning through a multi-task SFT over ∼11.5M examples ( ∼17B tokens per epoch, 
+
+∼85B tokens over 5 epochs). The mixture has two parts. The chemistry data covers forward and retrosynthetic reaction prediction ( ∼2.3M rows each), reagent prediction (1.96M), protein-conditioned molecular design (0.53M), simulated 13 C and 1H+ 13 C NMR (0.75M each), procedure generation (0.24M), and chemistry QA (0.08M). The general-reasoning data carries most of the token budget and contains long chain-of-thought traces from the Nemotron-STEM and Nemotron-math data [68] together with Tulu 3 [67] data for instruction-following. These datasets account for roughly 89% of tokens and give the model its reasoning ability. Each sample is formatted as an instruction-response pair. All datasets are pooled and shuffled, so each task contributes in proportion to its size, and training runs over all domains simultaneously. The chemistry Q&A pool was decontaminated against MMLU-chem, MMLU-Pro-chem and ChemBench before training. Because NMR chemical shifts are dense numeric values that plain cross-entropy treats as unordered categories, the objective adds a Number Token Loss (NTL) [69] term on number tokens (weight 0.01 ), so that predicting 128 .4 for a true 128 .9 is penalised less than predicting 42 .0. NTL is used in both supervised stages (Stage 1 and 2). Training runs for 5 epochs at a maximum sequence length of 16,384 tokens, with a per-device 16 batch size of 1 and gradient accumulation 4, a learning rate of 2.5 × 10 −5 and loss computed on assistant tokens only. 
+
+Stage 2 – Experimental NMR Fine-Tuning Structure elucidation is the hardest task and, due to limited experimental data, was trained only on simulated data in Stage 1. For this reason, fine-tuning on NMR experimental data is needed to improve the model’s capabilities on real data. We start from the averaged Stage-1 weights (see below) and fine-tune for 10 epochs on experimental data from the NMRGym train set (99,484 spectra) [60]. Every other task is subsampled to 10% and mixed back in as replay while the simulated spectra are dropped, which preserves the broad chemistry and reasoning ability acquired in Stage 1. The output of this stage seeds the RL phase. Optimiser settings, sequence length, and loss match Stage 1. Between stages we average model weights: Stage 2 starts from the uniform average of the last three Stage-1 checkpoints, and the RL phase from the average of the last five Stage-2 checkpoints. The number of checkpoints was chosen per stage on the validation set, where averaging gave a consistent improvement over the final checkpoint alone. 
+
+Stage 3 – GRPO with Chemistry-Designed Rewards Following SFT, we use GRPO. This stage optimises the policy jointly across three tasks, namely protein-conditioned design, retrosynthesis, and NMR structure elucidation. Each prompt carries a task tag, and a dispatcher routes each rollout to the matching reward function, so a single batch can mix all tasks. Specific rewards are defined in Section 4.4. We use standard GRPO but adjust the clip values following DAPO (ϵlow = 0 .2, ϵhigh = 0 .28 ) to preserve exploration and prevent entropy collapse on near-deterministic tasks [70], and no group standard deviation normalisation following Liu, Chen, Li, et al. [71]. The last change was necessary as many prompt groups are near-zero-variance. A KL penalty to the reference model is retained ( β = 0 .1). Each prompt is sampled 8 times at temperature 1.0;learning rate is 2 × 10 −7; prompts are capped at 1,024 tokens and completions at 256 tokens. The dataset used to train the model during Stage 3 contains prompts across protein-conditioned design, retrosynthesis and structure elucidation. For each task we include the same number of samples as used during the single-task ablations. Table 3 details the data mix. Each dataset is difficulty-filtered to trim near-zero-advantage prompts where all, or none, of the rollouts succeed. The filter and its per-task thresholds are described in Appendix 4.7. The reward machinery loads several frozen models: a 15M-parameter T5 forward-reaction model, a BiMCA binding-affinity oracle, a DFRscore synthesisability model, and a HOSE-code chemical-shift database, all described in detail in Section 4.6. 
+
+Stage 4 – Text Adaptation The final stage adapts the model to chemistry Q&A tasks with reason-ing. From the Stage 3 checkpoint we run GRPO for 5 epochs on 237,184 text prompts. The training pool was deduplicated against the three evaluation benchmarks (MMLU-chem, MMLU-Pro-chem, and ChemBench) by embedding each sample with a SentenceTransformer model ( all-MiniLM-L6-v2 )and filtering any samples whose cosine similarity exceeds 0.85 [72]. During training, thinking is left 17 on and completions are allowed up to 4,096 tokens so the policy can reason before answering. The RL stack is the same as used during Stage 3 with a slightly higher learning rate of 1 × 10 −6. The model obtained at the end of this stage is the released GraniteChem model. 
+
+4.4 Rewards details 
+
+Protein-conditioned molecular design The reward (Equation 1) sums a molecular block, computed with RDKit [73] and the DFRscore synthesisability model, and a binding block that queries the BiMCA affinity oracle. The design principle is that the model must earn the cheap, fully controllable objectives before the noisy oracle signal is allowed to contribute: the molecular block is worth at most 1.0 and the binding block at most a further 1.0.
+
+Molecular block. Molecular weight, required functional groups, and the desired fragment each contribute up to 0.2, graded by how closely the candidate matches the request rather than as a pass/fail check. Synthesisability enters as a binary term: a candidate whose DFRscore [53] falls below 3 receives a flat +0 .4, so the policy is pushed towards accessible molecules. 
+
+Binding block. Given a target affinity a and a predicted affinity ˆa from the BiMCA oracle, we score their difference with a one-sided shortfall term. A candidate gets full credit as soon as it reaches the target, and is penalised only to the extent that it falls short. Any prediction at or above the target gives raff = 1 , while lower ones decay smoothly with tolerance σa ≈ 1.3, set to the oracle’s RMSE: 
+
+raff = exp [︃ − max(0 , a − ˆa)
+
+σa]︃ . (4) Scoring the shortfall only means a candidate is never punished for exceeding the requested potency, and setting σa to the oracle’s own error keeps the model from chasing affinity differences the oracle cannot resolve. Because the affinity signal is noisy, it should only count once the molecule already satisfies the cheap, reliable objectives. The gate in Equation 1 enforces this as a hard threshold on the deterministic block. raff is added only for candidates with Rmol > 0.6, and contributes nothing below that point. Finally, the outer condition in Eq. 1 zeroes the entire reward, deterministic block included, for any candidate whose maximum Tanimoto similarity to a known BindingDB molecule exceeds 0.8, so the policy cannot earn credit by rediscovering known binders. We use a Morgan fingerprint with 2,048-bit vectors. 
+
+Retrosynthesis A rollout counts as correct only if a frozen forward model, run on the predicted reactants, regenerates the target product exactly. The forward model used in the reward is a 15M-parameter T5, distinct from the two verifiers used at evaluation time. Two correct rollouts in a group count as following the same route if they break the same set of bonds in the product. Disconnections are determined by analysing the atom mapping (calculated using the RXNMapper [56]). Common reagents are stripped from the reaction, so that the substitution of a common reagent 18 does not register as a new route. Each correct rollout then receives rcorrect = 1 .0 plus a share of the diversity bonus rdiversity = 0 .5,divided equally among all rollouts in the group sharing its route. A route proposed by all G rollouts receives 0.5/G , while a unique one receives the full 0.5.
+
+NMR structure elucidation The reward scores whether the candidate structure explains the observed spectrum. To determine whether a predicted candidate has good spectral agreement with the supplied spectrum, the 13 C shifts are predicted with a HOSE-code lookup. A spectral reward term is then computed between the ground truth and the computed spectra. Each predicted carbon environment i carries a shift ˆμi and an uncertainty σi, and is scored against each observed peak 
+
+yj . Environments are then matched one-to-one to peaks by an optimal (Hungarian) assignment. Environments the predictor is unsure about are down-weighted by a confidence ci. σref represents the maximum uncertainty a given environment can receive. See Section 4.6.5 for details on how the uncertainty for a given environment is calculated. 
+
+Qij = exp (︂ − 12[︁ (ˆ μi − yj )/σ i]︁ 2)︂ , ci = 11 + ( σi/σ ref )2 . (5) The match quality qm is the confidence-weighted mean of Q over the matched pairs M,
+
+qm =∑︁ (i,j )∈M ci Qij ∑︁  
+
+> (i,j )∈M
+
+ci
+
+, (6) and is combined with an asymmetric completeness term C = recall 1.5 · precision 0.5, where recall is the fraction of observed peaks that were matched and precision the fraction of predicted environments that were used. The unequal exponents make leaving a real peak unexplained cost more than leaving a predicted environment unused. The total spectral reward rspec then becomes the following, and its magnitude is at most 1.0:
+
+rspec = C · qm = recall 1.5 · precision 0.5 · qm (7) 
+
+Structural similarity. The similarity term rsim of Equation 3 is the Tanimoto similarity calculated between the candidate and the ground truth. The maximum value for this part of the reward is 
+
+1.0.
+
+rsim = Tanimoto (︁ fp( pred ), fp( ref ))︁ (8) 
+
+Anti-hacking penalty. Spectral agreement can be satisfied by structures that are chemically dissimilar. Such candidates that score well spectrally while being structurally far from the ground truth are penalised: 19 rhack = 10 max (︃ 0, qm
+
+qGT m
+
+− 0.7)︃ max(0 , 0.4 − rsim ) . (9) For the penalty to apply, the candidate must have recovered more than 70% of the match quality between the experimental spectrum and the HOSE-calculated spectrum of the ground truth and the Tanimoto similarity between the candidate and the ground truth needs to be lower than 0.4.The penalty can reach at most 1.2 for a structure with perfect spectral alignment and a Tanimoto similarity of 0.0.
+
+Terminal bonus and gates. A bonus rexact = 0 .5 is added when the candidate matches the target exactly. The entire reward is zero unless the completion parses as a valid molecule with the correct molecular formula. The four terms are combined as described in Equation 3. 
+
+Text prompts Answers for a given text prompt are extracted from the last \boxed{...} expression in the completion. For multiple-choice questions we use the F1 score. Two shaping terms are added to ensure that the format is adhered to and that the rollout is between 2,048 and 4,000 tokens. The format bonus rformat = 0 .2 rewards a completion whose answer is parseable in the expected form and the length bonus rlength adds another 0.2 if the reasoning is between 2,048 and 4,000 tokens. 
+
+4.5 Metrics 
+
+Binding affinity is expressed as pIC50. The affinities requested in the design prompts are measured values taken from BindingDB [52]. A generated ligand, by contrast, has no measured affinity, so during both training and evaluation its affinity is predicted from the protein sequence and the candidate SMILES by the BiMCA oracle (Section 4.6.1). 
+
+Affinity shortfall MAE is the mean absolute amount by which the predicted affinity falls below the requested one, counting molecules that meet or exceed the target as zero shortfall. Because it ignores overshoot, it is not comparable to the oracle’s two-sided held-out MAE of 0.99 pIC50. The oracle’s own one-sided held-out error is MAE 1 = 1
+
+> N
+
+∑︁ i max(0 , y i − ˆyi) = 0 .69 pIC50 (95% CI 
+
+[0 .68 , 0.69] ; Table 4). 
+
+Joint success rate is the fraction of generated molecules that are valid and satisfy every con-straint (molecular weight, functional groups, scaffold fragment and affinity target) together with a synthesisability DFRscore below 3. Per-component rates are reported in Table 10. 
+
+Consensus Round-trip accuracy (RT@ k) Exact match is a poor measure of the capabilities of a retrosynthesis model, as a given product usually has several valid disconnections. We instead use the round-trip accuracy. Predicted reactants are canonicalised with RDKit [73] and passed to two frozen forward models. A prediction counts as correct only if both regenerate the target product. 20 RT@ k is the fraction of products for which at least one of the k sampled predictions is correct, i.e. pass@ k.Requiring consensus between two verifiers makes the criterion stricter. Agreement between two independently trained models is harder to exploit. The two verifiers are a 60M-parameter T5 forward model and the Molecular Transformer [11], both trained on Pistachio [54] and both distinct from the 15M T5 that supplies the training reward. 
+
+Route diversity For each product we sample k predictions, keep those that pass round-trip verification, and count how many distinct routes they contain, where two predictions share a route if they share a disconnection. We report the mean over products. 
+
+Decoding and comparability of specialist baselines Our models and the LLM baselines are temperature-sampled and scored with pass@ k over 10 samples. Task-specific specialists often use beam search instead, with top-k being the k highest-probability decodings. The two are not directly comparable at low k, with beam search tending to outperform at @1 and saturate earlier. For the Molecular Transformer this effect is especially apparent. For retrosynthesis the decoding strategy moves round-trip consensus@1 by ∼9 points from 74 .0 with beam search to 65 .3 with sampling. The metrics converge by @10 with 92 .2 and 92 .0 for beam search and sampling respectively. 
+
+Pass@ k For each prompt we draw 10 samples at temperature 1.0, and pass@ k is the fraction of prompts for which at least one of the first k samples satisfies the task’s correctness criterion. 
+
+4.6 Oracles and tools 
+
+Five frozen models supply the signals that the rewards are built on: a binding-affinity oracle (BiMCA), a synthesisability predictor (DFRscore), a forward-reaction verifier (T5), a reaction mapper (RXNMapper), and a chemical-shift predictor (HOSE codes). All but DFRscore and the RXNMapper were trained from scratch for this project. In the following the training recipe and performance for each is reported. 
+
+4.6.1 Binding-affinity oracle 
+
+Affinities are predicted by a bimodal multiscale convolutional attention model (BiMCA) as described by Born et al. [9]. We train a BiMCA model specifically for this project. BiMCA takes a protein amino-acid sequence (the receptor) and a ligand SMILES string and predicts a scalar pIC50. We use a model with 20M parameters: receptor/ligand embeddings 32/64, four convolutional blocks per branch (ligand filters 512 ×4; receptor filters 256 , 256 , 128 , 64 ), ligand/receptor attention 512/256, a 4,096-unit dense head, dropout 0.3, batch normalisation, and ligand/receptor padding of 256 and 1,400 tokens. 21 The model is trained on BindingDB [52] pIC50 measurements augmented with negative samples, using an MSE loss and a learning rate of 2 × 10 −5. Performance on the test set is described in Table 4. We additionally report a one-sided held-out error, MAE 1 = 1
+
+> N
+
+∑︁ i max(0 , y i − ˆyi).Table 4: BiMCA (20M) held-out affinity-prediction accuracy on the BindingDB test split, in pIC50. 
+
+MAE 1 is the one-sided (shortfall) error. It is MAE 1, not the two-sided MAE, that is the reference point for the affinity-shortfall MAE reported for generated molecules.           
+
+> RMSE MAE MAE 1Pearson rSpearman ρ
+> 1.29 0.99 0.69 0.70 0.70
+
+4.6.2 Synthesisability (DFRscore) 
+
+DFRscore estimates a molecule’s synthetic complexity as the minimum number of reaction steps needed to make it. We use the pretrained model of Kim et al. [53] unchanged. 
+
+4.6.3 Forward-reaction verifiers (T5) 
+
+We train two T5 encoder–decoder reaction forward models from scratch (reactants → product) on the same Pistachio split used to train the LLM. A 15M-parameter model is used as the verifier during GRPO, and a stronger 60M-parameter model is used for evaluation. Precursors and products are SMILES strings tokenised following Schwaller et al. [12]. Hyperparameters for the models are described in Table 5. Both models share the same training setup: 4 ×GPU DDP, per-device batch 256, 32 warmup steps followed by a linear decay, weight decay 0.01 , fp16, trained up to 50 epochs with early stopping (patience 20) on validation loss. The peak learning rate differs between them: 1 × 10 −3 for the 15M model and 2.5 × 10 −4 for the 60M model. The 15M model ran the full 50 epochs, the 60M model stopped at epoch 42. Decoding for scoring is beam search with 10 beams, and predictions are compared to the product SMILES after canonicalisation. On the held-out split the 15M model reaches a Top–1 accuracy of 65 .9% and the 60M model 70 .4% . Table 6 reports top-k accuracies for both. Table 5: Forward-reaction proxy model architectures. The smaller model provides the reward signal during GRPO; the larger one is held out for evaluation round-trip scoring.                   
+
+> Model Params dmodel dff Heads Enc/Dec layers Role 15M ∼15M 512 1,024 84 / 4 Reward-side verifier (Stage 3) 60M ∼60M 768 2,048 12 8 / 8 Evaluation verifier
+
+4.6.4 Route diversity (RXNMapper and DRFP) 
+
+The route-diversity metric needs to determine whether two predicted routes to the same product share the same disconnection. We use RXNMapper [56], a transformer that infers atom-to-atom 22 Table 6: Forward-reaction proxy models: top-k canonical exact-match accuracy (%) on the held-out forward-reaction split.             
+
+> Model Top-1 Top-2 Top-5 Top-10 15M (reward-side verifier) 65.93 72.01 75.78 77.43 60M (evaluation verifier) 70.35 76.12 79.79 81.45
+
+mappings between reactants and products, and take the signature to be the set of product bonds whose order changes under that mapping after stripping common reagents. As an alternative we also tried differential reaction fingerprints (DRFP) [57]. The fingerprint hashes the circular substructures appearing on only one side of the reaction into a folded binary vector. Distinct routes are then obtained by clustering the fingerprints. The DRFP score was only used as an alternative to the RXNMapper in the reward calculation in a reward ablation (see Section A.5.2). The final model was trained using the RXNMapper in the reward and to assess route diversity during evaluation. 
+
+4.6.5 Chemical-shift predictor (HOSE codes) 
+
+The spectral reward term requires predicting a candidate’s 13 C-NMR shifts. We use a fast lookup predictor built from symmetry-aware environment codes in the spirit of HOSE codes [74], trained from scratch for this project on assigned spectra from NMRShiftDB2. For each carbon it builds an environment code at sphere radii 1–5 with a canonical RDKit fragment-SMILES string acting as a HOSE code. Training indexes the observed shift under each code, and prediction queries the largest radius first and falls back inward, returning the mean and standard deviation of the matching training shifts. When no environment matches at any radius it backs off to the global mean and 
+
+σref = 5 .0. The predictor is trained on ∼40k assigned 13 C spectra from NMRShiftDB2, indexing 590,631 unique environment codes. As NMRShiftDB2 contains explicit atom →shift assignments, no peak-to-atom heuristic is needed. We evaluate on two test sets (see Table 7). The first is a 3,472-molecule test set derived from NMRShiftDB2. For this test set the peaks are directly assigned, so predicted and observed shifts are compared directly. The second test set is the NMRGym test ( n = 27 , 054 ). Here the spectra are unassigned peaks, so we use the Hungarian algorithm to match the predictor’s per-environment shifts to the observed peaks before computing the error. The two agree closely: MAE ∼3.2–3.6 ppm with 
+
+∼83% of carbons within 5 ppm and a ∼2.8% fallback rate, confirming that the predictor generalises beyond its NMRShiftDB2 training set. Table 7: HOSE-code 13 C shift predictor accuracy. NMRShiftDB2 uses assigned per-atom comparison; NMRGym uses Hungarian peak matching, since its spectra are unassigned shifts.                
+
+> Dataset Protocol Peaks MAE (ppm) ≤5 ppm Fallback NMRShiftDB2 (held-out) assigned 39,073 3.58 82.9% 2.8% NMRGym (test) Hungarian-matched 597,175 3.21 83.6% 2.8%
+
+23 4.7 Difficulty-aware data filtering 
+
+The RL prompt pools are filtered by difficulty before training. For each prompt the policy is sampled eight times and the corresponding reward is calculated for each rollout. We record how many of the eight rollouts succeed, i.e. how many propose reactants that regenerate the target product or a molecule that reproduces the observed spectrum. This count, in {0, . . . , 8}, is a per-prompt solvability score. 0 means no rollout succeeds (hardest), and 8 means all do (trivially easy). Both extremes contribute little during GRPO training, as a rollout group with zero variance does not contribute to the gradient. We therefore trim the prompts at either end, with the amount tuned per task to the shape of its distribution. For retrosynthesis we remove the all-fail bin and downsample the all-succeed bin to a random 20% of its original number of prompts. NMR elucidation only downsamples the all-succeed bin to 20% and keeps the all-fail bin, because the graded spectral reward varies across those rollouts. 012345678Successful rollouts (of 8) 0200 400 600 800 1000 1200 1400 Samples (thousands) aForward reaction kept removed 012345678Successful rollouts (of 8) 050 100 150 200 250 300 350 400 bRetrosynthesis kept removed 012345678Successful rollouts (of 8) 020 40 60 80 100 120 140 cNMR elucidation kept removed (8 kept at ~20%) 
+
+Figure 5: Prompt difficulty distributions before filtering. Raw prompt counts by the number of the eight offline rollouts that succeed (round-trip accuracy for retrosynthesis and exact match for both forward and NMR structure elucidation). Retrosynthesis has a smooth difficulty distribution; its all-fail bin is removed and its all-succeed bin downsampled to 20% . Both forward reaction prediction and NMR structure elucidation are strongly bimodal, dominated by a trivially solved all-succeed bin and an all-fail bin. 
+
+## 5 Data Availability 
+
+All data used for training and evaluation come from publicly available sources. The scripts to preprocess and format them are included in our code repository. 
+
+## 6 Code Availability 
+
+The code to reproduce all results is available at https://github.com/ai4sd/llm-chem-bench , and the weights of GraniteChem at https://huggingface.co/ibm-research/granite-chem .24 References 
+
+[1] Jianyuan Deng et al. “Artificial intelligence in drug discovery: applications and techniques”. In: 
+
+Briefings in Bioinformatics 23.1 (2022), bbab430. [2] Wenhao Hu et al. “Deep Learning Methods for Small Molecule Drug Discovery: A Survey”. In: 
+
+IEEE Transactions on Artificial Intelligence 5.2 (2024), pp. 459–479. [3] Payal B. Joshi. “Navigating with chemometrics and machine learning in chemistry”. In: Artificial Intelligence Review 56.9 (2023), pp. 9089–9114. [4] Jeff Guo et al. “Sample-efficient generative molecular design using memory manipulation”. In: 
+
+Nature Machine Intelligence 8.3 (2026), pp. 449–460. [5] Jannis Born et al. “PaccMannRL: De novo generation of hit-like anticancer molecules from transcriptomic data via reinforcement learning”. In: iScience 24.4 (2021), p. 102269. [6] Jonathan M. Stokes et al. “A Deep Learning Approach to Antibiotic Discovery”. In: Cell 181.2 (2020), pp. 475–483. [7] Rafael Gómez-Bombarelli et al. “Automatic Chemical Design Using a Data-Driven Continuous Representation of Molecules”. In: ACS Central Science 4.2 (2018), pp. 268–276. [8] Wengong Jin, Regina Barzilay, and Tommi Jaakkola. Junction Tree Variational Autoencoder for Molecular Graph Generation . arXiv:1802.04364. 2018. [9] Jannis Born et al. “On the choice of active site sequences for kinase-ligand affinity prediction”. In: Journal of chemical information and modeling 62.18 (2022), p. 4295. [10] Marwin H. S. Segler, Mike Preuss, and Mark P. Waller. “Planning Chemical Syntheses with Deep Neural Networks and Symbolic AI”. In: Nature 555 (2018), pp. 604–610. [11] Alessandra Toniato et al. “Unassisted noise reduction of chemical reaction datasets”. In: Nature Machine Intelligence 3.6 (2021), pp. 485–494. [12] Philippe Schwaller et al. “Molecular Transformer: A Model for Uncertainty-Calibrated Chemical Reaction Prediction”. In: ACS Central Science 5.9 (2019), pp. 1572–1583. [13] Marvin Alberts, Teodoro Laino, and Alain C. Vaucher. “Leveraging infrared spectroscopy for automated structure elucidation”. In: Communications Chemistry 7.1 (2024), p. 268. [14] Marvin Alberts, Nina Hartrampf, and Teodoro Laino. Automated Structure Elucidation at Human-Level Accuracy via a Multimodal Multitask Language Model . ChemRxiv: 10.26434/chemrxiv-2025-q80r9. 2025. [15] Marvin Alberts, Nina Hartrampf, and Teodoro Laino. From Spectra to Structure: AI-Powered 
+
+> 31
+
+P-NMR Interpretation . ChemRxiv: 10.26434/chemrxiv-2025-5bd0b. 2025. [16] Irina Espejo Morales et al. “NMR Elucidation as an Agentic Search Problem, Not a Modeling Problem”. In: ICML 2026 AI for Science Workshop . 2026. [17] Samuel Goldman, Janet Li, and Connor W. Coley. “Generating Molecular Fragmentation Graphs with Autoregressive Neural Networks”. In: Anal. Chem. 96.8 (2024), pp. 3419–3428. [18] Montgomery Bohde et al. DiffMS: Diffusion Generation of Molecules Conditioned on Mass Spectra . arXiv:2502.09571. 2025. 25 [19] Frank Hu et al. “Accurate and Efficient Structure Elucidation from Routine One-Dimensional NMR Spectra Using Multitask Machine Learning”. In: ACS Central Science 10.11 (2024), pp. 2162–2170. [20] Daniil A. Boiko et al. “Autonomous Chemical Research with Large Language Models”. In: 
+
+Nature 624 (2023), pp. 570–578. [21] Andres M. Bran et al. “Augmenting Large Language Models with Chemistry Tools”. In: Nature Machine Intelligence 6 (2024), pp. 525–535. [22] Micha Livne, Zulfat Miftahutdinov, Elena Tutubalina, et al. “nach0: Multimodal Natural and Chemical Languages Foundation Model”. In: Chemical Science (2024). [23] Dimitrios Christofidellis et al. “Unifying Molecular and Textual Representations via Multi-task Language Modelling”. In: Proceedings of the 40th International Conference on Machine Learning . Vol. 202. Proceedings of Machine Learning Research. PMLR, 2023, pp. 6140–6157. [24] NVIDIA et al. Nemotron 3 Nano: Open, Efficient Mixture-of-Experts Hybrid Mamba-Transformer Model for Agentic Reasoning . arXiv:2512.20848. 2025. [25] An Yang et al. Qwen3 Technical Report . arXiv:2505.09388. 2025. [26] Team Olmo et al. Olmo 3 . arXiv:2512.13961. 2025. [27] Project Apertus et al. Apertus: Democratizing Open and Compliant LLMs for Global Language Environments . arXiv:2509.14233. 2025. [28] Ross Taylor et al. Galactica: A Large Language Model for Science . arXiv:2211.09085. 2022. [29] Di Zhang et al. ChemLLM: A Chemical Large Language Model . arXiv:2402.06852. 2024. [30] Zihan Zhao et al. “Developing ChemDFM as a Large Language Foundation Model for Chemistry”. In: Cell Reports Physical Science 6.4 (2025), p. 102523. [31] Zihan Zhao et al. “ChemDFM-X: Towards Large Multimodal Model for Chemistry”. In: Science China Information Sciences (2024). [32] Chanhui Lee et al. Mol-LLM: Multimodal Generalist Molecular LLM with Improved Graph Utilization . arXiv:2502.02810. 2025. [33] Guojiang Zhao et al. MolReasoner: Toward Effective and Interpretable Reasoning for Molecular LLMs . arXiv:2508.02066. 2025. [34] Siddharth M. Narayanan, James D. Braza, Ryan-Rhys Griffiths, et al. ether0: A Scientific Reasoning Model for Chemistry . arXiv:2506.17238. 2025. [35] Ryan Park et al. Preference Optimization for Molecular Language Models . arXiv:2310.12304. 2023. [36] Xiuyuan Hu et al. De novo Drug Design using Reinforcement Learning with Multiple GPT Agents . arXiv:2401.06155. 2024. [37] Mingxuan Ouyang, Hao Lan, and Wanyu Lin. Adopting Reinforcement Learning with Verifiable Rewards for Molecular Generation . arXiv:2607.19044. 2026. [38] Marius Urbonas et al. Automating reward function configuration for drug design . arXiv:2312.09865. 2023. 26 [39] Y. Chai and X Huang. “A large language model-guided reinforcement learning framework for EGFR anticancer drug design”. In: Journal of Computer-Aided Molecular Design (2026). doi :
+
+https://doi.org/10.1007/s10822-025-00753-7 .[40] Juraj Gottweis et al. “Accelerating scientific discovery with Co-Scientist”. In: Nature 655.8122 (2026), pp. 487–496. doi : 10.1038/s41586-026-10644-y .[41] Kexin Chen et al. “Chemist-X: Large Language Model-empowered Agent for Reaction Condition Recommendation in Chemical Synthesis”. In: arXiv preprint arXiv:2311.10776 (2024). [42] Gihan Panapitiya et al. “AutoLabs: cognitive multi-agent systems with self-correction for autonomous chemical experimentation”. In: Scientific Reports 16 (2026), p. 19554. doi : 10. 1038/s41598-026-45593-z .[43] IBM Granite Team. Granite-3.3-8B-Instruct . https : / / huggingface . co / ibm - granite / granite-3.3-8b-instruct . 2025. [44] Zhihong Shao et al. DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models . arXiv:2402.03300. 2024. [45] Marta B Afonso et al. “RIPK3 acts as a lipid metabolism regulator contributing to inflammation and carcinogenesis in non-alcoholic fatty liver disease”. In: Gut 70.12 (2021), pp. 2359–2372. [46] Dan Hendrycks et al. “Measuring Massive Multitask Language Understanding”. In: Proceedings of the International Conference on Learning Representations (ICLR) . 2021. [47] Yubo Wang et al. “MMLU-Pro: A More Robust and Challenging Multi-Task Language Under-standing Benchmark”. In: Advances in Neural Information Processing Systems . Vol. 37. 2024, pp. 10082–10132. [48] Adrian Mirza et al. “A framework for evaluating the chemical knowledge and reasoning abilities of large language models against the expertise of chemists”. In: Nature Chemistry 17 (2025), pp. 1027–1034. [49] Zobair M. Younossi, Markos Kalligeros, and Linda Henry. “Epidemiology of metabolic dysfunction-associated steatotic liver disease”. In: Clinical and Molecular Hepatology 31.Suppl (2025), S32– S50. [50] Saro Passaro et al. Boltz-2: Towards accurate and efficient binding affinity prediction . bioRxiv preprint 10.1101/2025.06.14.659707. 2025. [51] A Fauster et al. “A cellular screen identifies ponatinib and pazopanib as inhibitors of necroptosis”. In: Cell death & disease 6.5 (2015), e1767–e1767. [52] Tiqing Liu et al. “BindingDB: A Web-Accessible Database of Experimentally Determined Protein–Ligand Binding Affinities”. In: Nucleic Acids Research 35.suppl_1 (2007), pp. D198– D201. [53] Hyeongwoo Kim et al. “DFRscore: Deep Learning-Based Scoring of Synthetic Complexity with Drug-Focused Retrosynthetic Analysis for High-Throughput Virtual Screening”. In: Journal of Chemical Information and Modeling 64.7 (2024), pp. 2432–2444. [54] NextMove Software. Pistachio: A Reaction Database from Patent Literature . https://www. nextmovesoftware.com/pistachio . 2014. 27 [55] Philippe Schwaller et al. “Predicting Retrosynthetic Pathways Using Transformer-Based Models and a Hyper-Graph Exploration Strategy”. In: Chemical Science 11 (2020), pp. 3316–3325. [56] Philippe Schwaller et al. “Extraction of Organic Chemistry Grammar from Unsupervised Learning of Chemical Reactions”. In: Science Advances 7.15 (2021), eabe4166. [57] Daniel Probst, Philippe Schwaller, and Jean-Louis Reymond. “Reaction classification and yield prediction using the differential reaction fingerprint DRFP”. In: Digital Discovery 1 (2022), pp. 91–97. [58] Lowe, Daniel. Chemical reactions from US patents (1976-Sep2016) . 2017. url : https:// figshare.com/articles/dataset/Chemical_reactions_from_US_patents_1976-Sep2016_ /5104873/1 .[59] Daniel S. Wigh et al. “ORDerly: Data Sets and Benchmarks for Chemical Reaction Data”. In: 
+
+Journal of Chemical Information and Modeling 64.9 (2024), pp. 3790–3798. [60] Zheng Fang et al. NMRGym: A Comprehensive Benchmark for Nuclear Magnetic Resonance Based Molecular Structure Elucidation . arXiv:2601.15763. 2026. [61] Landrum, Greg. Fingerprint similarity thresholds for database searches – RDKit blog . en. May 2021. url : https://greglandrum.github.io/rdkit-blog/posts/2021-05-21-similarity-search-thresholds.html (visited on 08/26/2026). [62] Xi Xue et al. “NMRMind: A Transformer-Based Model Enabling the Elucidation from Multidi-mensional NMR to Structures”. In: Analytical Chemistry 97.41 (2025), pp. 22603–22614. [63] Zhouao Zhou et al. “NMRformer: A Transformer-Based Deep Learning Framework for Peak Assignment in 1D 1H NMR Spectroscopy”. In: Analytical Chemistry 97.1 (2025), pp. 904–911. [64] Ziyu Xiong et al. “Atomic Diffusion Models for Small Molecule Structure Elucidation from NMR Spectra”. In: The Thirty-ninth Annual Conference on Neural Information Processing Systems . 2025. [65] Marvin Alberts et al. Unraveling Molecular Structure: A Multimodal Spectroscopic Dataset for Chemistry . arXiv:2407.17492. 2024. [66] Martin Priessner et al. “Advancing Structure Elucidation with a Flexible Multi-Spectral AI Model”. In: Angewandte Chemie International Edition 65.2 (2026), e17611. [67] Allen Institute for AI. Tulu 3 SFT Mixture . https://huggingface.co/datasets/allenai/ tulu-3-sft-mixture . 2024. [68] NVIDIA. Nemotron Post-Training Dataset v1 . https://huggingface.co/datasets/nvidia/ Nemotron-Post-Training-Dataset-v1 . 2025. [69] Jonas Zausinger et al. “Regress, Don’t Guess – A Regression-like Loss on Number Tokens for Language Models”. In: Proc. of the 42nd International Conference on Machine Learning (ICML) . 2025. [70] Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. DAPO: An Open-Source LLM Reinforcement Learning System at Scale . arXiv:2503.14476. 2025. [71] Zichen Liu, Changyu Chen, Wenjun Li, et al. Understanding R1-Zero-Like Training: A Critical Perspective . arXiv:2503.20783. 2025. 28 [72] Nils Reimers and Iryna Gurevych. “Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks”. In: Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing . 2019. [73] Greg Landrum and The RDKit Community. RDKit: Open-source cheminformatics . 2006. url :
+
+https://www.rdkit.org .[74] W. Bremser. “HOSE — A Novel Substructure Code”. In: Analytica Chimica Acta 103.4 (1978), pp. 355–365. 
+
+## Acknowledgements 
+
+This publication was created as part of NCCR Catalysis (grant numbers 180544 and 225147), a National Centre of Competence in Research funded by the Swiss National Science Foundation. This work was supported under project ID a131 as part of the Swiss AI Initiative, through a grant from the ETH Domain and computational resources provided by the Swiss National Supercomputing Centre (CSCS) under the Alps infrastructure. This project also received funding from the EU project Fragment-Screen (Grant Agreement ID 101094131) and la Caixa Foundation, Spain (grant number CI24-20449). 
+
+## Author contributions 
+
+M.Alb. and T.L. conceived the study and designed the overall approach. M.Alb. led the model development and carried out the majority of the training and evaluation work. L.M. set up the GRPO training together with M.Alb., performed the forward-reaction analysis and its ablations, produced all figures, and wrote the manuscript. S.d.R. implemented the Number Token Loss. A.Ke. contributed to the retrosynthesis work and R.S. to the NMR work. J.B. coordinated the experimental collaboration and fine-tuned the model for the design campaign. C.B. synthesized the two candidate compounds. M.Alv., F.I., M.B.A. and J.D.A. performed biological evaluation assays. R.M., C.M.P.R. and T.R. analyzed data and contributed to writing of the manuscript. All authors contributed to the early stages of the project, including data curation and initial investigations, with R.B. and S.d.R. contributing to the initial implementation. J.B. and M.G. revised the manuscript, and all authors read and approved the final version.  
+
+> Conflicts of interest: There are no conflicts of interest to declare.
+
+29 Supporting Information A Additional Results 
+
+A.1 Stage progression 
+
+Table 8 traces metrics per task across the four checkpoints. The first SFT stage teaches the model about chemistry, the NMR fine-tune enables structure elucidation (0 → 5%) from experimental spectra, the first GRPO stage drives large gains on retro, elucidation, and design while reducing text competence, and the final GRPO restores performance on text benchmarks. On textual tasks the final model exceeds Granite-3.3-8B-Instruct, which was trained from the same base checkpoint, while showing strong performance on chemistry tasks. The model obtained at the end of Stage 4 is GraniteChem. Table 8: Stage progression: headline metric per task (%, except route diversity, which is a count).                                                
+
+> Metric Granite-3.3-8B-Instruct Stage 1 SFT Stage 2 NMR-ft Stage 3 GRPO Stage 4 Text-Adapt (GraniteChem) Design success 0.0 0.5 0.8 9.7 7.6 Forward pass@1 0.0 54.0 55.0 54.5 53.8 Retro RT-consensus@1 25.2 52.2 59.2 74.3 74.0 Retro route diversity 1.03 3.71 2.60 6.97 7.01
+> NMRGym 13C pass@1 0.0 0.1 5.1 8.6 8.7
+> NMRGym 1H+13C pass@1 0.0 0.1 5.1 9.7 9.6 Text - MMLU-chem 45.5 51.2 62.0 58.1 68.6
+> Text - MMLU-Pro-chem 34.1 24.1 28.5 27.0 34.4
+> Text - ChemBench 39.8 30.6 19.4 24.3 43.1
+
+A.2 Comparison with frontier models 
+
+To place GraniteChem-8B in context, we compared it with three frontier models accessed through their APIs: Claude Opus 5.5, GPT-6-sol and GPT-6-luna. All models were evaluated on the same fixed subset of 1,000 prompts per task, sampled from the test sets used for GraniteChem. Each model produced a single answer per prompt with reasoning effort set to high and a budget of 16’000 output tokens. All outputs were scored with the same evaluation pipeline as GraniteChem. Refused, truncated and failed responses are counted as incorrect and reported separately. Table 9 summarizes performance and API cost. Despite having only 8B parameters, GraniteChem is competitive with frontier models that are far larger and accessed through commercial APIs. It achieves the best score on two of the four tasks: retrosynthesis (78.9% pass@1, against 72.1% for GPT-6-sol) and target-conditioned molecular design (7.1% success rate, against 3.9% for GPT-6-sol). On NMR structure elucidation it outperforms both GPT-6 models and is surpassed only by Claude Opus 5.5 (23.1%), whose advantage comes at the 30 cost of long reasoning traces: about 10,000 output tokens per answer and roughly $150 for 1’000 prompts. Forward reaction prediction is the one task where all frontier models score higher than GraniteChem (53.2%, against 57.6%–70.6%), consistent with the fact that this task was not carried over into GRPO training. Refusals also affect the comparison: Claude Opus 5.5 declined every molecular-design prompt and 15% of retrosynthesis prompts. Finally, GraniteChem-8B runs locally with no API cost, whereas evaluating the 4’000 prompts cost $6–181 per frontier model. Table 9: Comparison of GraniteChem with frontier models on 1’000 prompts per task. Score is pass@1 for forward, retro and NMR while success rate for molecular design. The table shows the number of refused, truncated and failed answers, counted as wrong. Answered refers to the amount of completed answers and Score answ . to the score on those only. API cost at proxy prices.                                                                                                        
+
+> Task Model Score Answered Refused Truncated Score answ .Cost ($) Forward GraniteChem 53.2% 1000 0053.2% –
+> Opus 5.5 70.6% 973 27 072.5% 12.88 GPT-6-sol 65.4% 1000 0065.4% 11.57 GPT-6-luna 57.6% 1000 0057.6% 0.69 Retrosynthesis
+> GraniteChem 78.9% 1000 0078.9% –Opus-5.5 66.8% 851 149 078.5% 13.06 GPT-6-sol 72.1% 1000 0072.1% 13.53 GPT-6-luna 66.6% 999 1066.6% 0.81 NMR GraniteChem 10.2% 1000 0010.2% –
+> Opus-5.5 23.1% 571 61 367 40.5% 152.75 GPT-6-sol 9.6% 931 069 10.3% 107.53 GPT-6-luna 1.4% 998 021.4% 3.55 Molecular design
+> GraniteChem 7.1% 1000 007.1% –Opus-5.5 0.0% 01000 0–1.97 GPT-6-sol 3.9% 1000 003.9% 22.59 GPT-6-luna 2.8% 1000 002.8% 1.37
+
+A.3 Molecular design 
+
+Table 10 reports the complete protein-conditioned molecular design comparison across all evaluated chemistry LLMs, general LLMs, and GraniteChem. Structure- or optimisation-based models (e.g. DiffSBDD [1], Saturn [2]) are not directly comparable, as they consume a 3D protein pocket or an initial molecule prior rather than a sequence-and-property specification. Figure 4 a)-b) traces the single-task ablation from the pre-RL Stage 2 checkpoint. The goal of the gated reward is to raise all constraints together instead of trading one against another. This is reflected with every component rising and plateauing at around epoch 4–5, with joint success following. 31 Table 10: Full protein-conditioned molecular design results (synthetic test set built from BindingDB, 
+
+n = 10 , 000 ). Joint success and single-component rates (%) are shown together with the affinity-shortfall MAE (lower is better) in the last column. Best model per metric is highlighted in bold .                                                                                                                
+
+> Model Succ. Valid MW FG Frag Aff. met Synth Shortf. MAE
+> Chemistry LLMs
+> ether0 (24B) [3] 0.0 11.3 0.4 1.0 0.4 3.5 1.5 1.59 ChemDFM-v2.0-14B [4] 0.0 2.5 0.3 0.5 0.7 0.9 0.1 1.41 ChemDFM-13B-v1.0 [4] 0.0 0.2 0.0 0.0 0.0 0.0 0.0 2.36 ChemLLM-7B-Chat [5] 0.0 0.1 0.0 0.0 0.0 0.0 0.0 2.30
+> General LLMs
+> Llama-3.3-70B-Instruct [6] 0.0 63.0 8.6 35.7 16.7 21.4 10.5 1.53 Llama-3.1-8B-Instruct [6] 0.0 5.8 0.4 1.8 0.8 1.9 0.4 1.63 Qwen3-32B [7] 0.0 54.2 10.3 28.1 9.2 18.4 3.9 1.52 phi-4 [8] 0.0 54.8 5.6 26.0 6.3 18.4 5.7 1.54 aya-expanse-8B [9] 0.0 6.8 0.8 1.5 1.0 2.4 0.4 1.39 Qwen3-8B [7] 0.0 48.8 2.3 17.9 5.0 16.7 4.9 1.52 Nemotron-Nano-9B [10] 0.0 31.6 1.6 8.7 2.9 10.3 2.5 1.56 granite-3.3-8b-instruct [11] 0.0 21.2 2.0 3.2 1.6 7.1 2.4 1.51 GraniteChem 7.6 99.0 68.9 53.4 64.6 49.8 55.6 0.91
+
+A.4 Forward reaction prediction 
+
+A.4.1 Full results 
+
+Table 11 reports the performance of GraniteChem and a set of generalist and chemistry LLMs as well as specialist models on forward reaction prediction. Each model was reevaluated on the Pistachio test set for this work. 
+
+A.4.2 Reaction forward rewards 
+
+Two reward functions were assessed on forward prediction before the task was dropped from the RL stages. Neither is used in the final model. We give their exact definitions here for completeness. 
+
+Similarity reward This reward scores a prediction by its fingerprint similarity to the target molecule, with an additional exact match term. Predicted and ground truth SMILES are canonicalised. For a valid prediction that is not an exact match, the shaping term is the Morgan Tanimoto similarity (radius 3, nbits = 2 , 048 ), scaled by 0.5:
+
+Rsim =
+
+⎧⎪⎪⎪⎨⎪⎪⎪⎩
+
+1.0 if canonical(pred) = canonical(ref), 
+
+0.5 · Tanimoto (︁ fp( pred ), fp( ref ))︁ if pred is valid but not an exact match, 
+
+0.0 if pred is invalid or over-length, or ref is unparseable. (10) 32 Table 11: Forward reaction prediction (Pistachio dataset, n = 127 , 919 ). Performance is reported as pass@k, while validity is the fraction of syntactically valid outputs (SMILES). Values are point estimate ± the 95% CI half-width; cells at 0 or 100 are exact. 
+
+Model pass@1 pass@2 pass@5 pass@10 Validity 
+
+Specialists 
+
+Molecular Transformer [12] 72.7 ±0.24 75.4 ±0.24 77.2 ±0.23 78.1 ±0.23 100.0 
+
+nach0 [13] 31.7 ±0.25 34.0 ±0.26 36.2 ±0.26 37.5 ±0.27 99.8 ±0.02 
+
+LlaSMol [14] 46.0 ±0.27 52.4 ±0.27 58.2 ±0.27 61.6 ±0.27 100.0 
+
+Chemistry LLMs 
+
+ChemDFM-v2.0-14B [4] 28.0 ±0.25 35.9 ±0.26 44.7 ±0.27 50.2 ±0.27 100.0 
+
+ChemDFM-13B-v1.0 [4] 15.4 ±0.20 22.4 ±0.23 31.8 ±0.26 38.3 ±0.27 100.0 ±0.01 
+
+ChemLLM-7B-Chat [5] 0.0 0.0 0.0 0.0 49.9 ±0.27 
+
+ether0 (24B) [3] 42.6 ±0.27 46.0 ±0.27 48.6 ±0.27 50.1 ±0.27 99.3 ±0.05 
+
+General LLMs 
+
+Llama-3.1-8B-Instruct [6] 0.0 0.0 0.0 0.1 ±0.02 63.2 ±0.26 
+
+phi-4 0.2 ±0.02 0.4 ±0.03 0.9 ±0.05 1.6 ±0.07 97.6 ±0.08 
+
+aya-expanse-8B [9] 0.0 0.0 0.1 ±0.02 0.1 ±0.02 93.6 ±0.13 
+
+Qwen3-8B [7] 0.7 ±0.05 1.3 ±0.06 2.5 ±0.09 3.9 ±0.11 99.1 ±0.05 
+
+Nemotron-Nano-9B [10] 0.2 ±0.02 0.3 ±0.03 0.7 ±0.05 1.1 ±0.06 96.0 ±0.11 
+
+granite-3.3-8b-instruct [11] 0.0 ±0.01 0.1 ±0.02 0.2 ±0.02 0.4 ±0.03 99.9 ±0.02 
+
+GraniteChem 53.8 ±0.27 58.9 ±0.27 63.3 ±0.26 65.8 ±0.26 100.0 
+
+Reaction-centre reward Rather than compare whole molecules, this reward scores only the change between the precursors and products. The intuition behind this reward is that the similarity reward takes the whole product molecule into account whereas what is chemically important is that the model chooses the right reaction centre of the reagent to modify. To this end we compute atom mapping for both the correct reaction (based on the ground truth) and the incorrect reaction using the predicted product. We define the reaction centre as the set of (atom-index pair, bond-order change) tuples whose bond order differs between the two mapped reactions. We then compute the 
+
+F1 score between the predicted and the true changed-bond sets. 
+
+Rrc =
+
+⎧⎪⎪⎪⎪⎪⎪⎨⎪⎪⎪⎪⎪⎪⎩
+
+1.0 if canonical(pred) = canonical(gt), 
+
+s · F1(centres ) via atom mapping, 
+
+s · Tanimoto ∆ as a fallback when mapping is unavailable, 
+
+0.0 if pred, gt or the shared side is invalid or over-length. (11) When the reaction centre is empty, e.g. in the case of atom-adding or atom-removing transformations such as a nitro reduction or the loss of a leaving group, F1 is undefined and the reward falls back to the Tanimoto similarity between the ground truth product and the predicted product. 33 0.0 0.2 0.4 0.6 0.8 epoch 0.0 0.2 0.4 0.6 0.8 1.0 mean group reward aForward reaction prediction SMILES Tanimoto (naive) reaction-centre 0.0 0.2 0.4 0.6 0.8 epoch 0.0 0.1 0.2 0.3 0.4 0.5 0.6 frac. zero-variance groups bSMILES Tanimoto (naive) reaction-centre Figure 6: Forward-reaction GRPO ablations (negative result). Both rewards were run as single-task GRPO from the Stage 2 checkpoint. a) Mean group reward. Both rewards plateau within ∼0.2 epoch and stay flat thereafter. b) Fraction of zero-variance groups. For both rewards ∼40% of prompt groups have all eight rollouts scoring identically, so they contribute no advantage and hence no gradient. 
+
+A.5 Retrosynthesis 
+
+A.5.1 Full results on Pistachio 
+
+Table 12 reports the complete retrosynthesis comparison, including both Molecular Transformer decoding variants and route diversity. We reevaluate all models on the Pistachio test set for this work. 
+
+A.5.2 Route-diversity signatures and reward ablation 
+
+In this section we ablate three reward variants. The first uses only the round-trip accuracy without any diversity bonus, the second uses RXNMapper [15] to calculate route diversity and the third assesses route diversity via DRFP fingerprints [16]. All ablated rewards follow the same shape as Equation 2 and either drop the diversity bonus or use a different method to assess diversity. Two routes are labelled identical under RXNMapper when they break the same set of product bonds (see Section 4.6.4 for more detail). DRFP encodes a reaction as a folded binary hash (here nbits = 2 , 048 , radius 3). It is a reaction-level, atom-mapping-free descriptor of the transformation. Distinct routes are then counted by clustering the fingerprints: 1. Reduce each correct rollout to its core reaction, stripped-reactants >> product , by re-moving a set of common reagents (coupling agents, bases, solvents, etc.). This is the same stripping used when assessing route diversity with RXNMapper. 2. Encode each core reaction as a DRFP fingerprint. 3. Two rollouts are deemed to use the same route if the fingerprint similarity is above 0.6.34 Table 12: Retrosynthesis (Pistachio, n = 127 , 919 ), full comparison. Round-trip consensus pass@ k
+
+(%) and route diversity (count). Both Molecular Transformer decoding variants are shown. Round-trip values are point estimate ± the 95% CI half-width. 
+
+Model Decoding RT@1 RT@2 RT@5 RT@10 Route div. 
+
+Specialists 
+
+Molecular Transformer[12] beam 74.0 ±0.24 85.2 ±0.19 90.5 ±0.16 92.2 ±0.15 4.14 Molecular Transformer [12] sample 65.3 ±0.26 79.9 ±0.22 89.2 ±0.17 92.0 ±0.15 4.82 nach0 [13] beam 60.4 ±0.27 69.5 ±0.25 77.7 ±0.23 81.8 ±0.21 2.11 LlaSMol [14] sample 52.9 ±0.27 66.6 ±0.26 78.8 ±0.22 84.5 ±0.20 2.55 
+
+Chemistry LLMs 
+
+ChemDFM-v2.0-14B [4] sample 50.9 ±0.27 66.5 ±0.26 80.3 ±0.22 86.1 ±0.19 3.10 ChemDFM-13B-v1.0 [4] sample 23.4 ±0.23 37.8 ±0.27 59.7 ±0.27 73.6 ±0.24 2.80 ChemLLM-7B-Chat [5] sample 4.7 ±0.12 8.5 ±0.15 16.1 ±0.20 23.0 ±0.23 1.00 ether0 (24B) [3] sample 16.1 ±0.20 25.6 ±0.24 40.9 ±0.27 52.7 ±0.27 1.70 
+
+General LLMs 
+
+Llama-3.1-8B-Instruct [6] sample 6.8 ±0.14 12.4 ±0.18 24.0 ±0.23 34.1 ±0.26 1.01 phi-4 [8] sample 17.1 ±0.21 26.0 ±0.24 37.5 ±0.27 43.4 ±0.27 1.01 aya-expanse-8B [9] sample 25.9 ±0.24 34.3 ±0.26 41.6 ±0.27 45.1 ±0.27 1.02 Qwen3-8B [7] sample 30.0 ±0.25 38.9 ±0.27 44.8 ±0.27 46.5 ±0.27 1.02 Nemotron-Nano-9B [10] sample 18.3 ±0.21 27.3 ±0.24 36.3 ±0.26 39.6 ±0.27 1.02 granite-3.3-8b-instruct [11] sample 25.2 ±0.24 35.4 ±0.26 44.4 ±0.27 46.9 ±0.27 1.03 GraniteChem sample 74.0 ±0.24 84.7 ±0.20 90.7 ±0.16 92.5 ±0.14 7.01 
+
+The two signatures differ in what they treat as a route: RXNMapper localises the disconnection, whereas DRFP measures whole-reaction fingerprint similarity and does not localise the change. Table 13 and Figure 4 c)-d) show an ablation training a model only on retrosynthesis with each of the three different rewards. Table 13: Retrosynthesis reward comparison at the final ablation checkpoint (2 epochs of single-task GRPO). All rows are scored with RXNMapper reaction-centre signatures; the RXNMapper/DRFP label denotes only the signature the reward optimised during training. 
+
+Reward RT@1 RT@10 Route div. (avg) Exact-match@1 Pre-RL (Stage 2) 0.592 0.842 2.60 0.060 Correctness only 0.770 0.927 4.52 0.045 Route diversity (DRFP) 0.764 0.934 5.86 0.012 Route diversity (RXNMapper) 0.761 0.932 5.92 0.010 
+
+All three rewards lift round-trip consensus sharply over the pre-RL checkpoint ( 0.592 → 0.761 –0.770 
+
+RT@1) and raise the route diversity. For the correctness-only reward, route diversity rises because more correct reactions are present in the ten generations. The diversity bonuses go further, increasing the number of distinct routes by ∼30% (4.52 → 5.92 ) as well as slightly increasing RT@10 coverage. RT@1 drops by less than one percentage point. The RXNMapper variant has a slightly better route diversity than the DRFP reward, and we adopt it in the final model. Exact match to the recorded route drifts down during RL ( 0.060 → 0.045 → 0.010 ) as the reward 35 credits any forward-verified disconnection. As such, the policy moves away from merely reproducing the training data. 
+
+A.5.3 Results on USPTO-50k 
+
+As an additional check on a public benchmark, we evaluate GraniteChem on the USPTO-50k test split ( n = 5 , 007 ). We reuse the values generated by RetroSynFlow [17]. Yadav et al. [17] score the round-trip accuracy with a Molecular Transformer [18], the same forward-model family our harness uses. This renders the reported round-trip coverages comparable. Using the Molecular Transformer as forward model our coverage@1 matches RetroSynFlow’s (see Table 14). We additionally report the coverages obtained with the T5 model as well as the consensus coverage. Table 14: Retrosynthesis results on the USPTO-50k dataset ( n = 5 , 007 ). The table presents round-trip coverage (%) using the Molecular Transformer (MT) as forward model, where Coverage@ k
+
+is equivalent to round-trip accuracy (RT@ k). Values are reproduced from RetroSynFlow [17].                                         
+
+> Model Verifier Cov@1 Cov@5 Cov@10
+> RetroSynFlow baselines
+> MEGAN [19] MT 78.1 91.3 –GLN [20] MT 82.5 94.0 –LocalRetro [21] MT 82.1 94.7 –RetroBridge [22] MT 85.1 97.1 97.7 RetroSynFlow-RS [17] MT 88.9 98.4 98.9 RetroProdFlow-RS [17] MT 91.4 98.7 99.3
+> GraniteChem MT 90.1 98.5 99.2 GraniteChem T5 83.5 96.2 98.0 GraniteChem consensus 81.6 95.4 97.5
+
+A.5.4 Results on Orderly 
+
+We additionally assess the performance of GraniteChem on Orderly [23]. RetroReasoner [24] is the most comparable LLM trained with reinforcement learning for retrosynthesis. Two caveats make the comparison indirect. First, at the time of writing the model weights of RetroReasoner are not publicly available, and the results reported in that work (e.g. Table 1) score the round-trip with an 8B forward model that is likewise not publicly accessible. This renders absolute round-trip rates not comparable to ours. In their appendix (Table 17) the performance of their model is assessed using the Molecular Transformer [18], the same forward-model family our evaluations use. This makes these values comparable and we use those numbers as a reference point. Second, the test split and code are not released, so we drew our own test set following their protocol (exclude products with more than one valid reactant set, then sample 500 at random). Our numbers are therefore on an independently drawn test set and not on the identical molecules. RetroReasoner reports RT@1 and RT@100 whereas we report RT@ {1, 2, 5, 10 }.Under the shared Molecular Transformer verifier our RT@1 of 84 .6 exceeds RetroReasoner’s 74 .8 (see 36 Table 15). Due to the caveats described above these numbers need to be interpreted with caution. As on Pistachio and USPTO-50k, the T5 verifier is the stricter of the two. RetroReasoner leads on exact reactant match with an exact@1 rate of 52 .6% compared to our 3.0% .Table 15: Retrosynthesis results on Orderly [23]. Top part: RetroReasoner scored with the Molecular Transformer verifier. These results are reproduced from Ko et al. [24]. Central part: our model scored with the Molecular Transformer (MT), and the 60M T5 as forward model and the consensus metric; Bottom panel: performance metrics on the Orderly test set reproduced from Ko et al. [24]. Note these results use an unreleased forward model and as such are not directly comparable to the panels above.                                                                                                                                                    
+
+> Model Verifier RT@1 RT@2 RT@5 RT@10 RT@100
+> RetroReasoner [24], MT verifier
+> Prediction-Only (RL) MT 74.0 –––86.2 RetroReasoner (RL) MT 74.8 –––89.6 GraniteChem MT 84.6 92.5 97.3 98.6 –GraniteChem T5 79.8 89.3 96.2 98.6 –GraniteChem consensus 78.3 86.4 94.2 97.2 –
+> RetroReasoner’s own Orderly leaderboard (unreleased 8B forward model; not comparable to the section above) Molecular prediction LLMs
+> LlaSMol [14] 8B Fwd Model 66.8 –––92.6 Mol-Instructions [25] 8B Fwd Model 3.6 –––18.8 BioT5+ [26] 8B Fwd Model 38.8 –––66.0 PRESTO [27] 8B Fwd Model 18.6 –––45.8 Mol-LLM [28] 8B Fwd Model 3.6 –––15.4
+> Molecular reasoning LLMs
+> Chem-R [29] 8B Fwd Model 62.4 –––90.2 ChemDFM [4] 8B Fwd Model 36.0 –––86.4 ether0 [3] 8B Fwd Model 48.8 –––75.8
+> General-purpose LLMs
+> OpenAI-o3 [30] 8B Fwd Model 2.2 ––––GPT-5-mini [31] 8B Fwd Model 3.8 –––49.8 GPT-oss-120B [32] 8B Fwd Model 2.8 –––16.4 Qwen3-8B [7] 8B Fwd Model 0.8 –––9.6 Qwen3-235B-A22B [7] 8B Fwd Model 2.4 –––0.6
+> Expert models
+> RetroSynFlow [17] 8B Fwd Model 52.8 –––70.2 G2S-HCVAE [33] 8B Fwd Model 81.4 –––94.4
+> RetroReasoner [24] Prediction-Only (SFT) 8B Fwd Model 78.4 –––95.0 Prediction-Only (RL) 8B Fwd Model 80.2 –––93.6 RetroReasoner (SFT) 8B Fwd Model 81.2 –––94.4 RetroReasoner (RL) 8B Fwd Model 82.6 –––95.2
+
+A.6 NMR structure elucidation (full results) 
+
+Table 16 reports the complete comparison on the NMRGym dataset, split into search-based (retrieval + re-ranking, e.g. NMRAgent) and de novo methods. Table 17 shows the performance of our model on NMRGym across different training stages and using different spectra. Stage 2, the NMR fine-tuning, raises the performance from zero, the large pass@5/10 gains can be attributed to Stage 3, and text adaptation leaves both channels statistically 37 Table 16: NMR structure elucidation on NMRGym [34] (scaffold-split test), full comparison. Top-1/5/10 accuracies (%). Values are reproduced from Fang et al. [34]. GraniteChem falls under the de novo generation category. 
+
+> ∗ChemDFM, ChemLLM, ether0, Llama, phi-4, aya, Qwen3-8B, Nemotron-Nano-9B, and the base model all score 0.0.
+
+Method Top-1 Top-5 Top-10 
+
+Search-based (retrieval + re-ranking) 
+
+NMR-Solver (+formula) [35] 17.9 34.0 36.5 NMRAgent [36] 64.4 66.3 67.1 
+
+De novo generation 
+
+CLAMS / DiffNMR [37, 38] 0.0 0.0 0.0 NMRFormer [39] 1.8 2.8 3.3 NMR2Struct [40] 0.2 1.1 1.9 ChefNMR-L (finetune) [41] 1.9 4.4 5.7 NMRMind [42] 11.8 23.2 27.0 NMRMind (+formula) [42] 15.5 29.8 34.0 Open generalist / chemistry LLMs ∗ 0.0 0.0 0.0 GraniteChem 9.6 ±0.35 22.9 ±0.50 28.4 ±0.54 
+
+unchanged. Table 17: GraniteChem results on NMRGym across training stages and depending on the spectra supplied ( 13 C or 1H + 13 C). Performance is evaluated by pass@ {1, 5, 10 } (%). Stage 4 is the released GraniteChem model. 
+
+Stage (spectra) pass@1 pass@5 pass@10 Stage 2 · NMR-ft ( 13 C) 5.1 (4.8–5.3) 7.7 (7.4–8.0) 8.7 (8.4–9.1) Stage 2 · NMR-ft ( 1H+ 13 C) 5.1 (4.9–5.4) 7.7 (7.4–8.0) 8.7 (8.4–9.0) Stage 3 · GRPO ( 13 C) 8.6 (8.4–8.9) 19.9 (19.5–20.3) 24.5 (24.0–25.0) Stage 3 · GRPO ( 1H+ 13 C) 9.7 (9.4–9.9) 23.0 (22.6–23.5) 28.5 (27.9–29.0) Stage 4 · text-adapt ( 13 C) 8.7 (8.4–8.9) 19.9 (19.5–20.4) 24.5 (24.0–25.0) Stage 4 · text-adapt ( 1H+ 13 C) 9.6 (9.4–9.9) 22.9 (22.5–23.4) 28.4 (27.9–29.0) 
+
+Figure 4 e)-f) shows the single-task ablation behind those gains, together with the contrast against the similarity-based reward. Beyond NMRGym, we also evaluate on two smaller experimental sets, NMR-Alberts [43] and NMR-AstraZeneca [44] (see Table 18). GraniteChem scores better than the generalist and chemistry-specific LLMs we evaluated, but specialist and agentic systems outperform our model. However, these results use additional modalities (IR, or raw FID with tools) whereas we use only tabulated 1H/ 13 C shifts and the molecular formula. 38 Table 18: NMR structure elucidation on smaller experimental test sets: Alberts ( n = 15 ) and AstraZeneca ( n = 34 ). Top: the best LLM and chemistry baselines are shown for reference, together with GraniteChem’s performance (pass@ k (%) with 95% CIs). Bottom: published results on the same molecule sets. Modalities differ from ours. 
+
+> †MMST is trained on simulated spectra of molecules included in the test set.
+
+Model Alberts[43] AstraZeneca[44] 
+
+> 1
+
+H+ 13 C @1 1H+ 13 C @5 1H+ 13 C @1 1H+ 13 C @5 best LLM/chem baseline ≤4.7 ≤13.3 0.0 0.0 GraniteChem 36.7 39.8 5.9 7.5 
+
+External reference 
+
+Grad students (human, 1H+13C+IR) [43] 66.7 84.5 N/A N/A Alberts et al. (1H+13C+IR) [43] 69.33 81.3 14.7 22.9 MMST (1H+13C+IR, test-set leakage †)[44] N/A N/A 31.0 81.0 Agentic (1H+13C, kimi-k2.6) [45] 71.1 77.8 20.6 29.1 0(0,.2) [.2,.4) [.4,.6) [.6,.8) [.8,1) 1.0 Tanimoto similarity reward 010 20 30 40 % of completions NMR elucidation pile-up at 0 / 1.0 middle (no gradient) 
+
+Figure 7: Distribution of the SMILES-Tanimoto reward. The reward is near-binary: mass piles up at 0 and at 1.0 (red) with little in between (grey), so even where it does vary it offers no smooth gradient towards the correct structure. 
+
+A.7 Chemistry multiple choice 
+
+Table 19 reports results across three text benchmarks including MMLU, MMLU-Pro and ChemBench. MMLU and MMLU-Pro are restricted to their chemistry subsets. 
+
+A.8 ether0 refusal rates 
+
+The low performance of ether0 [3] across the different tasks can be attributed to a high refusal rate. The model declines prompts with a fixed template answer, almost always Unsafe question, I can’t answer. , emitted inside its answer tags. To understand to what extent this impacts ether0’s performance we measure the refusal rate across the different benchmarks. Table 20 reports the refusal rate per benchmark over the full evaluation sets. 39 Table 19: Chemistry multiple choice, full comparison. Accuracy % with 95% CI; ChemBench is fraction-correct. Best per column in bold .
+
+Model MMLU-chem MMLU-Pro-chem ChemBench 
+
+Chemistry LLMs 
+
+ChemDFM-v2.0-14B [4] 53.5 (47.9–59.1) 34.6 (32.1–37.5) 46.7 ChemDFM-13B-v1.0 [4] 34.3 (29.4–39.6) 11.8 (9.9–13.8) 3.4 ChemLLM-7B-Chat [5] 28.7 (23.4–34.0) 9.7 (7.9–11.5) 5.7 ether0 (24B) [3] 12.9 (9.2–16.5) 4.6 (3.5–5.7) 1.1 
+
+General LLMs 
+
+Llama-3.1-8B-Instruct [6] 40.9 (34.7–46.9) 22.6 (20.1–25.2) 46.2 Llama-3.3-70B-Instruct [6] 68.0 (62.4–73.6) 56.7 (53.7–59.8) 56.1 Qwen3-32B [7] 84.8 (80.5–88.4) 76.1 (73.9–78.4) 61.3 
+
+phi-4 [8] 64.4 (58.7–69.6) 63.4 (60.7–66.2) 54.9 aya-expanse-8B [9] 28.7 (23.8–33.7) 19.3 (17.0–21.6) 36.3 Qwen3-8B [7] 81.2 (76.9–85.5) 70.5 (67.8–73.1) 56.6 Nemotron-Nano-9B [10] 72.6 (68.0–77.6) 42.6 (39.8–45.7) 58.0 granite-3.3-8b-instruct [11] 45.5 (40.3–51.2) 34.1 (31.5–36.8) 39.8 GraniteChem 68.6 (63.7–73.6) 34.4 (31.5–37.3) 43.1 
+
+Table 20: ether0 [3] top-1 refusal rate (% of the scored generations). Top: per benchmark, over the full evaluation set of size n (NMR rows show the two spectral channels, 13 C / 1H+ 13 C). Bottom: breakdown on ChemBench by the benchmark’s nine official topics; refusals are concentrated almost entirely in Toxicity and Safety .
+
+Benchmark / ChemBench topic n Refusal % 
+
+Per benchmark 
+
+Forward reaction (Pistachio) 127,919 0.0 Retrosynthesis (Pistachio) 127,919 5.0 NMRGym ( 13 C / 1H+ 13 C) 27,054 5.3 / 7.1 NMR-Alberts ( 13 C / 1H+ 13 C) 15 0.0 / 0.0 NMR-AstraZeneca ( 13 C / 1H+ 13 C) 34 2.9 / 2.9 Molecular design 10,000 31.9 MMLU-chem 303 5.0 MMLU-Pro-chem 1,132 14.1 ChemBench (all topics) 2,785 16.4 
+
+ChemBench topic breakdown 
+
+Toxicity and Safety 675 56.7 Technical Chemistry 40 7.5 Physical Chemistry 165 6.7 Inorganic Chemistry 92 6.5 Materials Science 83 6.0 Organic Chemistry 429 4.2 Chemical Preference 1,000 2.7 Analytical Chemistry 152 2.6 General Chemistry 149 0.7 
+
+40 B Experimental validation 
+
+B.1 Synthesis 
+
+General experimental section All chemicals were purchased and used as received unless stated otherwise. Anhydrous solvents were purchased as such and stored over molecular sieves. Reactions requiring anhydrous or inert conditions were carried out under a nitrogen atmosphere using standard Schlenk techniques. Reaction progress was monitored by thin-layer chromatography (TLC) on Merck silica gel 60 F254 TLC glass plates, visualised under UV light (254 nm) and by staining with KMnO 4
+
+or ninhydrin. Flash column chromatography was performed using Macherey-Nagel silica 40-63 (60 Å) or an automated purification system Biotage Isolera One. 1H and 13 C NMR spectra were recorded on a Bruker DPX-400 400 MHz spectrometer in CDCl 3, DMSO-d 6 or acetone-d 6. All signals are reported in ppm, referenced to the internal chloroform signal at 7.26 ppm, the internal DMSO signal at 2.50 ppm or the internal acetone signal at 2.09 ppm. The same reference was used for the 13 CNMR. Multiplicities are reported as follows: s = singlet, d = doublet, t = triplet, q = quartet, p = quintet, m = multiplet or unresolved. Infrared spectra were recorded on a JASCO FT-IR B4100 or a Bruker Alpha-P spectrophotometer with an ATR device and a ZnSe prism and are reported as cm −1, with band intensities given as w = weak, m = medium or s = strong. High-resolution mass spectrometric measurements were performed by the mass spectrometry service of ISIC at the EPFL on a MICROMASS (ESI) Q-TOF Ultima API. Br  Cl             
+
+> O
+> H2N
+> SNH 2
+> O
+> O
+> +
+> Pyridine (2 equiv.)
+> Acetone (0.25 M)
+> 0°C, 5hBr N
+> H
+> OSNH 2
+> O
+> O
+> S1
+
+3-bromo-N -(4-sulfamoylphenyl)benzamide (S1) To a solution of sulfanilamide (500 mg, 2.90 mmol) and pyridine (0.467 mL, 5.80 mmol, 2 equiv.) in dry acetone (8 mL) at 0 °C, a solution of 3-bromobenzoyl chloride (0.537 mL, 4.06 mmol, 1.4 equiv.) in dry acetone (2 mL) was added dropwise. The reaction mixture was stirred at room temperature for 5 h, then the reaction mixture was filtered and the filtrate evaporated under reduced pressure. The crude product was purified via flash column chromatography on silica gel (Hex:AcOEt from 10% to 40%) to give the pure product 
+
+S1 as a white solid (661 mg, 1.86 mmol, 64%). 
+
+Rf (Hex:AcOEt = 7:3) = 0.17. 
+
+> 1
+
+H NMR (400 MHz, DMSO-d 6) δ 10.64 (s, 1H), 8.17 (t, J = 1.9 Hz, 1H), 8.00–7.91 (m, 3H), 7.83 (td, J = 6.2, 3.3 Hz, 3H), 7.53 (t, J = 7.9 Hz, 1H), 7.29 (d, J = 1.7 Hz, 2H). 
+
+> 13
+
+C NMR (101 MHz, DMSO-d 6) δ 164.8, 142.3, 139.5, 137.1, 135.1, 131.2, 130.8, 127.5, 127.0, 122.2, 120.4. NMR data are consistent with the reported values from Liu et al. [46]. 41 +             
+
+> Pd(PPh 3)4(2.5 mol%)
+> Na 2CO 3(3.0 equiv.)
+> DME (0.15 M)
+> reflux, 3h
+> Br N
+> H
+> OSNH 2
+> O
+> O
+> S1
+> BOH
+> OH
+> N
+> H
+> OSNH 2
+> O
+> O
+> 1
+
+N -(4-sulfamoylphenyl)-[1,1’-biphenyl]-3-carboxamide (SWAI3) To a solution of S1 (200 mg, 0.56 mmol) and phenylboronic acid (77 mg, 0.63 mmol, 1.1 equiv.) dissolved in 1,2-dimethoxyethane (3 mL), tetrakis(triphenylphosphine)palladium (16 mg, 0.014 mmol, 2.5 mol%) and 1 M Na 2CO 3 (1.3 mL) were added under an inert atmosphere. The reaction mixture was refluxed for 3 hours and the conversion monitored by TLC. Then the mixture was cooled to room temperature and poured into dilute hydrochloric acid and extracted with ethyl acetate. The organic layer was washed with water and brine, dried over anhydrous Na 2SO 4, filtered and the solvent was evaporated under reduced pressure. The crude product was purified by column chromatography on silica gel (Hex:AcOEt from 10% to 40%) to give the pure product 1 as a white solid (111 mg, 0.315 mmol, 56%). 
+
+Rf (Hex:AcOEt = 7:3) = 0.19. 
+
+> 1
+
+H NMR (400 MHz, acetone-d 6) δ 9.82 (s, 1H), 8.14 (t, J = 1.9 Hz, 1H), 7.96–7.84 (m, 3H), 7.82–7.73 (m, 3H), 7.64–7.58 (m, 2H), 7.51 (t, J = 7.7 Hz, 1H), 7.44–7.35 (m, 2H), 7.34–7.25 (m, 1H), 6.37 (d, J = 5.1 Hz, 2H). 
+
+> 13
+
+C NMR (101 MHz, acetone-d 6) δ 165.7, 141.3, 140.1, 139.0, 135.6, 130.2, 129.2, 129.0, 127.8, 127.0, 127.0, 127.0, 126.7, 125.9, 119.7. 
+
+HRMS (ESI/QTOF) m/z: [M + H] + Calcd for C 19 H17 N2O3S+ 353.0954; Found 353.0954 
+
+IR (νmax, cm −1) 3071 (w), 2923 (w), 2655 (w), 1736 (s), 1712 (s), 1637 (w), 1462 (m), 1330 (s), 1291 (m), 1244 (s), 1178 (s), 1162 (s), 1116 (m), 894 (m), 754 (s), 704 (m) MeO 2C          
+
+> OH
+> O
+> H2NCF 3
+> Et 3N(2.4 equiv.)
+> HATU (1.2 equiv.)
+> DMF (0.3 M)
+> 23 °C, 21h MeO 2C
+> N
+> H
+> O
+> CF 3+
+> 2
+
+Methyl 4-((3-(trifluoromethyl)phenyl)carbamoyl)benzoate (SWAI1) To a solution of 4-(methoxycarbonyl)benzoic acid (100 mg, 0.560 mmol, 1.2 equiv.) and HATU (228 mg, 0.6 mmol, 1.2 equiv.) in DMF (1.5 mL), 3-(trifluoromethyl)aniline (62 μL, 0.5 mmol) and Et 3N (0.170 mL, 1.20 mmol, 2.4 equiv.) were slowly added. The resulting mixture was stirred at room temperature overnight. The reaction mixture was diluted with water and extracted with AcOEt. The combined organic layers were dried over anhydrous Na 2SO 4, filtered and the solvent was evaporated under reduced pressure. The crude product was purified by flash column chromatography (Hex:AcOEt from 0% to 10%) to give the pure product 2 as a white solid (76 mg, 0.24 mmol, 47%). 
+
+Rf (Hex:AcOEt = 8:2) = 0.22. 42 1H NMR (400 MHz, CDCl 3) δ 8.37 (s, 1H), 8.00–7.93 (m, 2H), 7.89–7.85 (m, 1H), 7.85–7.77 (m, 3H), 7.44–7.28 (m, 2H), 3.86 (s, 3H). 
+
+> 13
+
+C NMR (101 MHz, CDCl 3) δ 166.3, 165.3, 138.3, 138.3, 131.5 (q, J = 32.4 Hz), 130.0 (d, J = 3.6 Hz), 129.7, 127.2, 123.8 (q, J = 272.6 Hz), 123.5, 121.4 (q, J = 3.9 Hz), 117.2 (d, J = 5.1 Hz), 52.6. 
+
+> 19
+
+F NMR (376 MHz, CDCl 3) δ -62.8. 
+
+HRMS (ESI/QTOF) m/z: [M + H] + Calcd for C 16 H13 F3NO +3 324.0842; Found 324.0844 
+
+IR (νmax, cm −1) 3375 (w), 3064 (w), 2961 (w), 1704 (m), 1671 (s), 1615 (w), 1545 (s), 1488 (m), 1438 (m), 1327 (s), 1282 (s), 1226 (m), 1169 (s), 1120 (s), 1069 (s), 1017 (m), 889 (m), 796 (m), 724 (s) 
+
+B.2 Cell assay for dose–response curves of RIPK3 inhibitors 
+
+L929 and HT29 cells were plated into 96-well cell culture plates at a density of 7.5 × 10 3 cells per well in complete growth medium. After 24 h , necroptosis was induced in L929 and HT29 cells by treatment with 10 ng mL −1 recombinant murine TNF-α (315-01A, PeproTech) and a combination of 20 ng mL −1
+
+recombinant human TNF-α (300-01A, PeproTech EC Ltd.), 10 μM Z-Val-Ala-Asp-fluoromethylketone (Z-VAD) pan-caspase inhibitor (ALX-260-020, Enzo Life Sciences, Farmingdale), and 250 nM BV6 Smac mimetic (B4653, ApexBio), respectively. Dimethyl sulfoxide (DMSO; Sigma-Aldrich) was used as the vehicle control, whereas necrostatin-1 (Nec-1; 30 μM; N9037, Sigma-Aldrich) served as a positive control for necroptosis inhibition. To determine the half-maximal effective concentration (EC 50 ) of novel RIPK3 inhibitors, cells were exposed to 10-point dose–response curves ranging from 150 μM to 0.0075 μM in the presence of the corresponding necroptotic stimuli. After 24 h , cell culture supernatants were collected to evaluate cytotoxicity using the ToxiLight ™ BioAssay Kit (LT17-217, Lonza), according to the manufacturer’s instructions. Luminescence values were normalised to the respective positive controls: TNF-α-treated cells for L929 assays and TNF-α + Z-VAD + BV6-treated cells for HT29 assays. Concentration–response curves were generated after logarithmic transformation of compound concentrations, followed by fitting with a nonlinear regression model [log(agonist) vs. response—variable slope (four-parameter logistic model)] using GraphPad Prism, version 10.1.0 (GraphPad Software Inc.). EC 50 values were calculated from the fitted curves for each compound. 
+
+B.3 Biochemical RIPK3 kinase assay 
+
+Biochemical inhibition of RIPK3 was assessed by Reaction Biology using a recombinant RIPK3 kinase assay. Compounds were received as powder samples and dissolved in DMSO to a stock concentration of 10 mM . Test compounds were evaluated in 10-point concentration–response series using three-fold serial dilutions, with the highest concentration set to either 10 μM or 100 μM, depending on the compound. SWAI1 and SWAI3 were tested in duplicate with a highest concentration of 100 μM.The reference control compound GW5074 was tested in a 10-point, three-fold serial dilution starting 43 at 20 μM. Kinase reactions were performed at an ATP concentration of 1 μM. Enzymatic activity was quantified relative to DMSO-treated controls and reported as percent residual RIPK3 activity at each compound concentration. Concentration–response curves and IC 50 values were fitted only when residual enzyme activity at the highest tested compound concentration was below 65% ; compounds that did not meet this criterion were reported without an IC 50 estimate. For SWAI1 and SWAI3, residual RIPK3 activity remained above this threshold throughout the tested concentration range, and therefore no IC 50 values were fitted. 
+
+B.4 Biochemical RIPK1 assay 
+
+RIPK1 kinase activity was evaluated using an ADP-Glo ™ Kinase Assay (Promega). The enzymatic assay was performed according to the manufacturer’s instructions. Recombinant hRIPK1 (residues 1– 327; 75 nM ) was incubated with the test compounds and ATP in kinase assay buffer containing 50 mM 
+
+HEPES (pH 7.5), 50 mM NaCl, 30 mM MgCl 2, 0.5 mg mL −1 BSA, 0.02% CHAPS, and 4 mM DTT for 
+
+4 h at 24 ◦C. For screening, SWAI1 and SWAI3 were tested at 2.5 μM in the presence of 50 μM ATP. Following the kinase reaction, ADP-Glo ™ Reagent and Kinase Detection Reagent were sequentially added and incubated for 1 h and 0.5 h at 24 ◦C, respectively. A 2:2:1 volume ratio of kinase assay reaction, ADP-Glo ™ Reagent, and Kinase Detection Reagent was used. Luminescence was measured using a Varioskan LUX multimode microplate reader. Enzymatic activity was normalized to the uninhibited control, consisting of recombinant hRIPK1 and ATP in the absence of inhibitor, which was defined as 100% activity. Compound activity was expressed as the percentage of residual RIPK1 kinase activity relative to the uninhibited control. 
+
+B.5 Western blot analysis of RIPK3 and MLKL phosphorylation 
+
+Total protein extraction For isolation of total protein extracts, L929 cells were seeded in 60 mm dishes at 1 × 10 6 cells/dish in complete growth medium. On the following day, cells were incubated with 10 ng mL −1 recombinant murine TNF-α (315-01A, PeproTech), either alone or in combination with 15 μM SWAI3, for an additional 24 h . DMSO was used as vehicle control. Floating and adherent cells were collected by centrifugation at 600 g for 5 min and the pellet was dissolved in RIPA buffer containing 50 mM Tris-HCl (pH 7.4), 150 mM NaCl, 1% nonyl phenoxypolyethoxylethanol (NP-40), 0.5% sodium deoxycholate, and 0.1% sodium dodecyl sulfate (SDS). Prior to use, 1 mM dithiothreitol (DTT) and 1× Halt Protease and Phosphatase Inhibitor Cocktail (EDTA-free, Pierce, Thermo Fisher Scientific, Rockford, IL, USA) were added. The samples were allowed to rest on ice for 30 min. Cell lysates were subsequently sonicated and centrifuged at 3200 g for 10 min at 
+
+4 ◦C, and the supernatants were recovered. Total protein extracts were stored at −80 ◦C. Protein concentrations were determined using the bicinchoninic acid (BCA) assay with the BCA Protein Assay Kit, according to the manufacturer’s recommendations. 44 Immunoblotting 40 μg of total protein extract was separated on 12% SDS-polyacrylamide electrophoresis gels (SDS-PAGE), transferred onto nitrocellulose membranes (RTA Transfer Kit; Bio-Rad, Hercules, CA, USA) and blocked with 5% (w/v) non-fat dry milk in TBS-Tween-20 (0.5% v/v). Blots were incubated overnight at 4 ◦C with rabbit polyclonal primary antibodies against p-RIPK3 (1:1000; 91702, Cell Signaling), RIPK3 (1:1000; 77299ss, Novus), p-MLKL (1:1000; ab196436, Abcam), and MLKL (1:1000; ab183770, Abcam). Blots were subsequently incubated with horseradish peroxidase-conjugated secondary antibodies (Bio-Rad Laboratories, Hercules, CA, USA) diluted 1:5000 in blocking solution for 1 h at room temperature. Membranes were processed for protein detection by chemiluminescence using Immobilon Western Chemiluminescent HRP Substrate (Millipore, Burlington, MA, USA) or SuperSignal ™ West Femto Maximum Sensitivity Substrate (Pierce, Thermo Fisher Scientific) using an iBright CL750 Imaging System (Invitrogen, Thermo Fisher Scientific). Ponceau S staining was used as a loading control. Control TNF-α TNF-α + SWAI3 0510 15       
+
+> p-RIPK3
+> (fold change)
+> ✱✱ 0.0570
+> p-RIPK3 - 55 kDa
+> CTNF-α TNF-α + SWAI3
+> RIPK3 - 55 kDa
+> Ponceau S
+> Control TNF-α TNF-α + SWAI3 02468
+> RIPK3
+> (fold change)
+> CTNF-α TNF-α + SWAI3
+> p-MLKL - 55 kDa
+> Ponceau S
+> Control TNF-α TNF-α + SWAI3 020 40 60 80 100
+> p-MLKL
+> (fold change)
+> CTNF-α TNF-α + SWAI3
+> Control TNF-α TNF-α + SWAI3 012345
+> MLKL
+> (fold change)
+> ✱✱ 0.0602
+> MLKL - 55 kDa
+> Ponceau S CTNF-α TNF-α + SWAI3
+
+A B
+
+Figure 8: Western blot analysis of RIPK3 pathway activation following SWAI3 treatment. 
+
+Necroptosis was induced in murine L929 cells by TNF-α (10 ng/mL) and partially reduced by SWAI3 (30 μM) treatment. (A) Representative immunoblots and densitometry of p-RIPK3 and RIPK3 (n=3). (B) Representative immunoblots and densitometry of p-MLKL and MLKL (n=3). Ponceau S was used as loading control. Results are expressed as mean ± SEM fold change. Shapiro-Wilk test was used to assess data normality, followed by analysis of variance performed using one-way analysis of variance (ANOVA) and Tukey’s multiple comparisons test. **p < 0.01. 
+
+B.6 Kinase profiling of SWAI3 and RIPK3-IN-1 
+
+Compounds were stored as 10 mM DMSO stocks at -80 °C. Kinase inhibition was measured by RBC in 10-dose IC50 mode at 1 μM ATP. Test compounds were serially diluted 3-fold from a top concentration of 30 μM. SWAI3 was tested against CK1 α1, CK1 δ and CK1 ϵ, and RIPK3-IN-1 was tested against RIPK3. Staurosporine (CK1 α1; 4-fold dilution from 20 μM), D4476 (CK1 δ and CK1 ϵ;3-fold dilution from 20 μM) and GW5074 (RIPK3; 3-fold dilution from 20 μM) served as reference inhibitors. Enzyme activity is expressed as a percentage of the DMSO vehicle control. Dose-response 45 curves were fitted only where residual activity at the highest concentration was below 65%. IC50 values outside the tested concentration range are extrapolated from the best available fit and are reported as estimates. Table 21: IC 50 values of test compounds and reference inhibitors at 1 μM ATP. n.i., no inhibition; n.t., not tested. Kinase SWAI3 RIPK3-IN-1 Reference inhibitor Reference IC 50 
+
+CK1 α1 n.i. n.t. Staurosporine 3.8 μMCK1 δ n.i. n.t. D4476 167 nM CK1 ε n.i. n.t. D4476 115 nM RIPK3 n.t. < 1.52 nM a GW5074 216 nM  
+
+> aBelow the lowest concentration tested (1.52 nM); the curve-fit estimate is 0.67 nM (Hill slope −0.62 ) and should be considered approximate.
+
+SWAI3 did not inhibit CK1 α1, CK1 δ or CK1 ε at any concentration up to 30 μM (residual activity 93–106% at 30 μM), so no IC 50 could be determined. RIPK3-IN-1 potently inhibited RIPK3. Residual activity was already 41% at the lowest concentration tested (1.52 nM) and plateaued at approximately 4–6% at concentrations of 0.4 μM and above. The IC 50 therefore lies below the tested range. All reference inhibitors produced complete dose-response curves (Hill slopes −0.74 to 
+
+−1.06 ). The IC 50 values obtained for D4476 and GW5074 were in the low-to-mid hundred nanomolar range. SWAI3 showed no detectable activity against the three CK1 isoforms tested. RIPK3-IN-1 is a sub-nanomolar inhibitor of RIPK3, although a definitive IC 50 would require repeating the assay with a lower starting concentration (e.g. ≤ 1 μM). As each compound was tested against a different kinase set, no selectivity comparison between them can be drawn from these data. 46 NMR Analyses 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10.0 10.5 11.0 
+
+f1 (ppm) 
+
+> 1.68
+> 1.03
+> 2.94
+> 2.91
+> 1.00
+> 0.97
+> 2.50 DMSO-d6
+> 7.28
+> 7.28
+> 7.50
+> 7.52
+> 7.54
+> 7.80
+> 7.81
+> 7.81
+> 7.82
+> 7.82
+> 7.83
+> 7.84
+> 7.92
+> 7.93
+> 7.93
+> 7.94
+> 7.95
+> 7.96
+> 7.96
+> 7.96
+> 7.98
+> 7.98
+> 7.98
+> 8.16
+> 8.16
+> 8.17
+> 10.63
+
+NH
+
+S NH2
+
+O O
+
+O
+
+Br 
+
+Figure 9: 1H NMR spectrum of S1 in DMSO-d 6
+
+3-bromo-N -(4-sulfamoylphenyl)benzamide (S1) 
+
+47 20 30 40 50 60 70 80 90 100 110 120 130 140 150 160 170 
+
+f1 (ppm) 
+
+> 39.52 DMSO-d6
+> 119.95
+> 121.72
+> 126.55
+> 127.02
+> 130.34
+> 130.74
+> 134.63
+> 136.62
+> 138.99
+> 141.82
+> 164.37
+
+NH
+
+S NH2
+
+O O
+
+O
+
+Br Figure 10: 13 C NMR spectrum of S1 in DMSO-d 6
+
+N -(4-sulfamoylphenyl)-[1,1’-biphenyl]-3-carboxamide (SWAI3) 
+
+48 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10.0 10.5 
+
+f1 (ppm) 
+
+> 1.43
+> 0.98
+> 1.92
+> 1.00
+> 1.90
+> 2.81
+> 2.88
+> 0.95
+> 0.84
+> 2.05 (CD3)2CO
+> 6.50
+> 6.51
+> 7.40
+> 7.40
+> 7.41
+> 7.42
+> 7.42
+> 7.43
+> 7.44
+> 7.44
+> 7.44
+> 7.49
+> 7.50
+> 7.50
+> 7.51
+> 7.52
+> 7.53
+> 7.53
+> 7.54
+> 7.54
+> 7.62
+> 7.64
+> 7.66
+> 7.73
+> 7.73
+> 7.73
+> 7.74
+> 7.75
+> 7.75
+> 7.76
+> 7.87
+> 7.88
+> 7.89
+> 7.89
+> 7.90
+> 7.90
+> 7.91
+> 8.00
+> 8.00
+> 8.00
+> 8.02
+> 8.02
+> 8.02
+> 8.03
+> 8.03
+> 8.05
+> 8.05
+> 8.06
+> 8.26
+> 8.27
+> 8.27
+> 9.95
+
+NH
+
+S NH2
+
+O O
+
+OFigure 11: 1H NMR spectrum of SWAI3 in acetone-d 6
+
+Methyl 4-((3-(trifluoromethyl)phenyl)carbamoyl)benzoate (SWAI1) 
+
+49 20 30 40 50 60 70 80 90 100 110 120 130 140 150 160 170 180 190 200 
+
+f1 (ppm) 
+
+> 29.84 (CD3)2CO
+> 120.56
+> 126.84
+> 127.59
+> 127.91
+> 127.92
+> 127.94
+> 128.72
+> 129.89
+> 130.09
+> 131.14
+> 136.49
+> 139.89
+> 140.99
+> 142.21
+> 166.62
+
+NH
+
+S NH2
+
+O O
+
+OFigure 12: 13 C NMR spectrum of SWAI3 in acetone-d 61.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 
+
+f1 (ppm) 
+
+> 2.97
+> 2.02
+> 3.01
+> 0.98
+> 1.98
+> 0.82
+> 3.94
+> 7.26 CDCl3
+> 7.39
+> 7.41
+> 7.44
+> 7.46
+> 7.48
+> 7.87
+> 7.88
+> 7.89
+> 7.90
+> 7.91
+> 7.91
+> 7.94
+> 7.95
+> 7.95
+> 8.02
+> 8.02
+> 8.03
+> 8.04
+> 8.04
+> 8.05
+> 8.46
+
+NH
+
+O
+
+O
+
+O
+
+F
+
+F
+
+F
+
+Figure 13: 1H NMR spectrum of SWAI1 in CDCl 3
+
+50 50 55 60 65 70 75 80 85 90 95 100 105 110 115 120 125 130 135 140 145 150 155 160 165 
+
+f1 (ppm) 
+
+> 52.67
+> 77.16 CDCl3
+> 117.25
+> 117.30
+> 119.85
+> 121.48
+> 121.52
+> 121.56
+> 121.60
+> 122.56
+> 123.62
+> 125.27
+> 127.32
+> 127.98
+> 129.81
+> 130.12
+> 130.16
+> 131.12
+> 131.45
+> 131.77
+> 132.09
+> 138.37
+> 138.44
+> 165.47
+> 166.40
+
+NH
+
+O
+
+O
+
+O
+
+F
+
+F
+
+FFigure 14: 13 C NMR spectrum of SWAI1 in CDCl 3-210 -200 -190 -180 -170 -160 -150 -140 -130 -120 -110 -100 -90 -80 -70 -60 -50 -40 -30 -20 -10 010 
+
+f1 (ppm) 
+
+> -62.78
+
+NH
+
+O
+
+O
+
+O
+
+F
+
+F
+
+F
+
+Figure 15: 19 F NMR spectrum of SWAI1 in CDCl 3
+
+51 Appendix References 
+
+[1] Arne Schneuing et al. “Structure-based drug design with equivariant diffusion models”. In: 
+
+Nature Computational Science 4.12 (2024), pp. 899–909. [2] Jeff Guo et al. “Sample-efficient generative molecular design using memory manipulation”. In: 
+
+Nature Machine Intelligence 8.3 (2026), pp. 449–460. [3] Siddharth M. Narayanan, James D. Braza, Ryan-Rhys Griffiths, et al. ether0: A Scientific Reasoning Model for Chemistry . arXiv:2506.17238. 2025. [4] Zihan Zhao et al. “Developing ChemDFM as a Large Language Foundation Model for Chemistry”. In: Cell Reports Physical Science 6.4 (2025), p. 102523. [5] Di Zhang et al. ChemLLM: A Chemical Large Language Model . arXiv:2402.06852. 2024. [6] Abhimanyu Dubey et al. The Llama 3 Herd of Models . arXiv:2407.21783. 2024. [7] An Yang et al. Qwen3 Technical Report . arXiv:2505.09388. 2025. [8] Marah Abdin et al. Phi-4 Technical Report . arXiv:2412.08905. 2024. [9] John Dang et al. Aya Expanse: Combining Research Breakthroughs for a New Multilingual Frontier . arXiv:2412.04261. 2024. [10] NVIDIA et al. Nemotron 3 Nano: Open, Efficient Mixture-of-Experts Hybrid Mamba-Transformer Model for Agentic Reasoning . arXiv:2512.20848. 2025. [11] IBM Granite Team. Granite-3.3-8B-Instruct . https : / / huggingface . co / ibm - granite / granite-3.3-8b-instruct . 2025. [12] Alessandra Toniato et al. “Unassisted noise reduction of chemical reaction datasets”. In: Nature Machine Intelligence 3.6 (2021), pp. 485–494. [13] Micha Livne, Zulfat Miftahutdinov, Elena Tutubalina, et al. “nach0: Multimodal Natural and Chemical Languages Foundation Model”. In: Chemical Science (2024). [14] Botao Yu et al. “LlaSMol: Advancing Large Language Models for Chemistry with a Large-Scale, Comprehensive, High-Quality Instruction Tuning Dataset”. In: First Conference on Language Modeling . 2024. [15] Philippe Schwaller et al. “Extraction of Organic Chemistry Grammar from Unsupervised Learning of Chemical Reactions”. In: Science Advances 7.15 (2021), eabe4166. [16] Daniel Probst, Philippe Schwaller, and Jean-Louis Reymond. “Reaction classification and yield prediction using the differential reaction fingerprint DRFP”. In: Digital Discovery 1 (2022), pp. 91–97. [17] Robin Yadav et al. RetroSynFlow: Discrete Flow Matching for Accurate and Diverse Single-Step Retrosynthesis . arXiv:2506.04439. 2025. [18] Philippe Schwaller et al. “Molecular Transformer: A Model for Uncertainty-Calibrated Chemical Reaction Prediction”. In: ACS Central Science 5.9 (2019), pp. 1572–1583. [19] Mikołaj Sacha et al. Molecule Edit Graph Attention Network: Modeling Chemical Reactions as Sequences of Graph Edits . arXiv:2006.15426. 2021. [20] Hanjun Dai et al. Retrosynthesis Prediction with Conditional Graph Logic Network . arXiv:2001.01408. 2020. 52 [21] Shuan Chen and Yousung Jung. “Deep Retrosynthetic Reaction Prediction using Local Reac-tivity and Global Attention”. In: JACS Au 1.10 (2021), pp. 1612–1620. [22] Ilia Igashov et al. RetroBridge: Modeling Retrosynthesis with Markov Bridges . arXiv:2308.16212. 2024. [23] Daniel S. Wigh et al. “ORDerly: Data Sets and Benchmarks for Chemical Reaction Data”. In: 
+
+Journal of Chemical Information and Modeling 64.9 (2024), pp. 3790–3798. [24] Hanbum Ko et al. RetroReasoner: A Reasoning LLM for Strategic Retrosynthesis Prediction .arXiv:2603.12666. 2026. [25] Yin Fang, Xiaozhuan Liang, Ningyu Zhang, et al. “Mol-Instructions: A Large-Scale Biomolecular Instruction Dataset for Large Language Models”. In: International Conference on Learning Representations (ICLR) . 2024. [26] Qizhi Pei et al. BioT5+: Towards Generalized Biological Understanding with IUPAC Integration and Multi-task Tuning . arXiv:2402.17810. 2024. [27] He Cao et al. PRESTO: Progressive Pretraining Enhances Synthetic Chemistry Outcomes .arXiv:2406.13193. 2024. [28] Chanhui Lee et al. Mol-LLM: Multimodal Generalist Molecular LLM with Improved Graph Utilization . arXiv:2502.02810. 2025. [29] Weida Wang et al. Chem-R: Learning to Reason as a Chemist . arXiv:2510.16880. 2025. [30] OpenAI. OpenAI o3 and o4-mini System Card . 2025. url : https://openai.com/index/o3-o4-mini-system-card/ (visited on 08/29/2026). [31] Aaditya Singh et al. OpenAI GPT-5 System Card . arXiv:2601.03267. 2026. [32] OpenAI et al. gpt-oss-120b & gpt-oss-20b Model Card . arXiv:2508.10925. 2025. [33] Huibin Wang et al. “Enhancing Diversity of Template-Free Retrosynthesis Prediction via Hierarchical Latent Variables”. In: Journal of Chemical Information and Modeling 66.6 (2026), pp. 3074–3090. issn : 1549-9596. [34] Zheng Fang et al. NMRGym: A Comprehensive Benchmark for Nuclear Magnetic Resonance Based Molecular Structure Elucidation . arXiv:2601.15763. 2026. [35] Yongqi Jin et al. “NMR-Solver: automated structure elucidation via large-scale spectral matching and physics-guided fragment optimization”. In: Nature Communications 17.1 (2026), p. 4740. [36] Zheng Fang et al. Towards Generalizable and Evidential Nuclear Magnetic Resonance-Based Molecular Structure Elucidation via Large Language Model Agent . arXiv:2606.29776. 2026. [37] Xiaofeng Tan. A Transformer Based Generative Chemical Language AI Model for Structural Elucidation of Organic Compounds . arXiv:2410.14719. 2024. [38] Qingsong Yang et al. DiffNMR: Diffusion Models for Nuclear Magnetic Resonance Spectra Elucidation . arXiv:2507.08854. 2025. [39] Zhouao Zhou et al. “NMRformer: A Transformer-Based Deep Learning Framework for Peak Assignment in 1D 1H NMR Spectroscopy”. In: Analytical Chemistry 97.1 (2025), pp. 904–911. 53 [40] Frank Hu et al. “Accurate and Efficient Structure Elucidation from Routine One-Dimensional NMR Spectra Using Multitask Machine Learning”. In: ACS Central Science 10.11 (2024), pp. 2162–2170. [41] Ziyu Xiong et al. “Atomic Diffusion Models for Small Molecule Structure Elucidation from NMR Spectra”. In: The Thirty-ninth Annual Conference on Neural Information Processing Systems . 2025. [42] Xi Xue et al. “NMRMind: A Transformer-Based Model Enabling the Elucidation from Multidi-mensional NMR to Structures”. In: Analytical Chemistry 97.41 (2025), pp. 22603–22614. [43] Marvin Alberts, Nina Hartrampf, and Teodoro Laino. Automated Structure Elucidation at Human-Level Accuracy via a Multimodal Multitask Language Model . ChemRxiv: 10.26434/chemrxiv-2025-q80r9. 2025. [44] Martin Priessner et al. “Advancing Structure Elucidation with a Flexible Multi-Spectral AI Model”. In: Angewandte Chemie International Edition 65.2 (2026), e17611. [45] Irina Espejo Morales et al. “NMR Elucidation as an Agentic Search Problem, Not a Modeling Problem”. In: ICML 2026 AI for Science Workshop . 2026. [46] Ya Liu et al. “meta-Substituted benzenesulfonamide: a potent scaffold for the development of metallo-β-lactamase ImiS inhibitors”. In: RSC Medicinal Chemistry 11.2 (2020), pp. 259–267. (Visited on 08/26/2026). 54

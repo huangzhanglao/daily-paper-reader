@@ -1,0 +1,39 @@
+{
+  "label": "2026-12-11",
+  "date": "2026-12-11",
+  "generated_at": "2026-12-11T10:19:22",
+  "count": 2,
+  "papers": [
+    {
+      "paper_id": "202612/11/2612.15588v1-a-general-purpose-model-for-the-chemistry-discovery-cycle",
+      "section": "quick",
+      "title_en": "A General-Purpose Model for the Chemistry Discovery Cycle",
+      "authors": "Laura Mismetti, Mariana Alves, Carlo Baldassari, Rhyan Barrett, Sarah de Ruiter, Serafina Di Gioia, Mara Graziani, Flavia Iovane, Anna Kelmanson, Rémi Schlama, Federico Zipoli, Uros Zivanovic, Joana D. Amaral, Marta B. Afonso, Andreas Krause, Rui Moreira, Cecília M. P. Rodrigues, Philippe Schwaller, Tiago Rodrigues, Teodoro Laino, Jannis Born, Marvin Alberts",
+      "date": "2026-12-04",
+      "pdf": "https://arxiv.org/pdf/2612.15588v1",
+      "score": "7.0",
+      "evidence": "逆合成与波谱结构解析模型",
+      "tldr": "针对化学发现流程中任务分散、专用模型难以兼顾的问题，作者提出通用化学助手GraniteChem，基于Granite-3.3-8B以超过850亿词元进行监督微调与带化学奖励的GRPO训练。模型覆盖化学推理、分子设计、正向反应预测、逆合成与波谱结构解析，在多项任务上媲美甚至超越专用模型。案例中它还在选择性与可合成性约束下设计出两个抗脂肪肝候选化合物，显示了通用模型贯穿发现周期的潜力。",
+      "tags": "query:nps-ms-retro",
+      "abstract_en": "We present GraniteChem, a chemistry assistant covering a wide task range across the chemistry discovery cycle, including general chemistry reasoning, molecular design, forward reaction prediction, retrosynthesis and spectroscopic structure elucidation. Built on Granite-3.3-8B, GraniteChem is trained on over 85B tokens via supervised fine-tuning (SFT) followed by Group Relative Policy Optimisation (GRPO) with shaped chemistry rewards. GraniteChem matches and often outperforms specialist models on their own tasks, while sustaining strong performance across all domains. In an experimental case study, GraniteChem designed two compounds against metabolic dysfunction-associated steatotic liver disease under selectivity and synthesisability constraints. One compound is a phenotypic hit, exhibiting strong dose-dependent anti-necroptotic activity in both mouse (EC$_{50}$ = 11.6 $μ$M) and human (EC$_{50}$ = 12.7 $μ$M) cells, with follow-up biochemical profiling consistent with allosteric RIPK3 modulation.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202612/11/2612.15597v1-codespec-interpretable-spectrum-to-molecular-graph-translation-via-dual-codebooks",
+      "section": "quick",
+      "title_en": "CodeSpec: Interpretable Spectrum-to-Molecular-Graph Translation via Dual Codebooks",
+      "authors": "Yixin Song, Xiran He, Linjiang Chen, Jun Jiang, Chao Wang",
+      "date": "2026-12-08",
+      "pdf": "https://arxiv.org/pdf/2612.15597v1",
+      "score": "6.0",
+      "evidence": "谱图到分子图翻译用于从头结构解析",
+      "tldr": "由谱图反演分子结构是化学中的核心逆问题，但现有序列方法依赖SMILES语法约定，难以刻画局部化学环境，也削弱了峰与子结构的对应解释。作者提出CodeSpec离散跨模态翻译框架，用图分子分词器学习环境感知的原子级码本，并与谱图码本对齐，实现从谱图直接生成分子图。实验显示该方法在结构解析准确性上优于序列基线，并能给出峰到子结构的可解释关联。该工作为谱学驱动的化合物结构鉴定提供了兼顾精度与可解释性的图级建模范式。",
+      "tags": "query:nps-ms-retro",
+      "abstract_en": "Structure elucidation from vibrational spectra is a fundamental inverse problem in chemistry, requiring both accurate molecular prediction and interpretable spectrum-structure associations. Existing sequence-based methods typically translate spectra into SMILES strings, whose convention-dependent syntax and limited representation of local chemical environments hinder both molecular generation and peak-to-substructure interpretation. In this paper, we propose CodeSpec, a discrete cross-modal translation framework for de novo molecular structure elucidation. CodeSpec represents both modalities with learned discrete codebooks. A graph-based molecular tokenizer learns environment-aware atom-level tokens that preserve local structural context, while a spectral tokenizer discretizes continuous spectra using a Differential-Consistency Reconstruction objective that retains diagnostic peak morphology. An encoder-decoder Transformer then translates spectral tokens into molecular tokens, generating structures atom by atom rather than SMILES symbol by symbol. Experiments on QM9S-IR, QM9S-Raman, and FG26-IR demonstrate state-of-the-art top-$k$ accuracy. Further analyses show that CodeSpec learns spectrum-substructure correspondences consistent with established spectroscopic rules and uses the associated spectral regions during molecular generation.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}

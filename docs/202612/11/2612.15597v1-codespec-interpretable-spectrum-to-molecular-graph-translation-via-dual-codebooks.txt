@@ -1,0 +1,812 @@
+Title: CodeSpec: Interpretable Spectrum-to-Molecular-Graph Translation via Dual Codebooks
+
+URL Source: https://arxiv.org/pdf/2612.15597v1
+
+Published Time: Fri, 11 Dec 2026 01:05:13 GMT
+
+Number of Pages: 16
+
+Markdown Content:
+# CodeSpec: Interpretable Spectrum-to-Molecular-Graph Translation via Dual Codebooks 
+
+## Yixin Song 1, Xiran He 2, Linjiang Chen 3, Jun Jiang 3, Chao Wang 1∗
+
+> 1
+
+School of Artificial Intelligence and Data Science, University of Science and Technology of China 
+
+> 2
+
+School of Computer Science and Technology, University of Science and Technology of China 
+
+> 3
+
+State Key Laboratory of Precision and Intelligent Chemistry, School of Chemistry and Materials Science, University of Science and Technology of China yixinsong@mail.ustc.edu.cn, hxr2510@mail.ustc.edu.cn, linjiangchen@ustc.edu.cn, jiangj1@ustc.edu.cn, wangchaoai@ustc.edu.cn 
+
+Abstract 
+
+Structure elucidation from vibrational spectra is a fundamen-tal inverse problem in chemistry, requiring both accurate molecular prediction and interpretable spectrum–structure associations. Existing sequence-based methods typically translate spectra into SMILES strings, whose convention-dependent syntax and limited representation of local chemical environments hinder both molecular generation and peak-to-substructure interpretation. In this paper, we propose Code-Spec , a discrete cross-modal translation framework for de novo molecular structure elucidation. CodeSpec represents both modalities with learned discrete codebooks. A graph-based molecular tokenizer learns environment-aware atom-level tokens that preserve local structural context, while a spectral tokenizer discretizes continuous spectra using a 
+
+Differential-Consistency Reconstruction objective that retains diagnostic peak morphology. An encoder–decoder Trans-former then translates spectral tokens into molecular tokens, generating structures atom by atom rather than SMILES sym-bol by symbol. Experiments on QM9S-IR, QM9S-Raman, and FG26-IR demonstrate state-of-the-art top-k accuracy. Further analyses show that CodeSpec learns spectrum–substructure correspondences consistent with established spectroscopic rules and uses the associated spectral regions during molecu-lar generation. 
+
+Code — https://github.com/YixinRoll/CodeSpec 
+
+## 1 Introduction 
+
+Vibrational spectroscopy (Muro et al. 2015) — chiefly in-frared (IR) absorption and Raman scattering — is one of the most accessible and information-rich probes of molecu-lar structure available to chemists (Adhikary, Zimmermann, and Romesberg 2017). Each spectrum encodes the normal modes of a molecule, and characteristic absorption peaks have long served as fingerprints of specific functional groups, ring systems, and bonding environments (Jablonka, Patiny, and Smit 2022). Consequently, recovering a molecular struc-ture from its vibrational spectrum is a fundamental inverse problem with broad applications in synthetic chemistry, 
+
+> ∗
+
+Corresponding author. Copyright © 2027, Association for the Advancement of Artificial Intelligence (www.aaai.org). All rights reserved. 
+
+natural-product discovery, environmental monitoring, and forensic analysis (Becucci and Melandri 2016; Devata et al. 2024; Renner et al. 2019; Tinetti, Encrenaz, and Coustenis 2013; Sun 2009). Despite decades of expert-curated rules and spectral libraries, structure elucidation remains labor-intensive and difficult to scale. Deep learning enables auto-mated spectrum-to-structure prediction, but black-box pre-dictive models are insufficient for practical use (Wang et al. 2021; Liu et al. 2026b). For chemists, interpretable links between characteristic peaks and chemical substructures are important for assessing predicted structures, distinguishing among plausible candidates, and connecting AI outputs to established spectroscopic reasoning. Recent deep-learning-based approaches to spectrum-to-structure prediction can be broadly grouped into two camps. The first generates molecules in 2D (Bohde et al. 2025; Harnik et al. 2026; Sun et al. 2026; Nie and Gao 2026) or 3D (Hoogeboom et al. 2022; Xu et al. 2023; Wang et al. 2025; Xiong et al. 2025) space, typically via diffusion mod-els. While spatially expressive in capturing the intrinsic topo-logical and geometric prior of molecules, these methods are computationally expensive and often rely on the chem-ical formula. The second, and currently dominant, line of work treats the problem as a sequence-to-sequence transla-tion from the spectrum to a linearized string representation of the molecule (Alberts, Laino, and Vaucher 2024; Wu et al. 2025; Alberts, Zipoli, and Laino 2025), with SMILES (Sim-plified Molecular Input Line Entry System) (Weininger 1988) being most commonly used and demonstrating empirical su-periority (Alberts, Laino, and Vaucher 2024). While SMILES encodes molecular connectivity through a well-established grammar, it is not an ideal translation target for spectrum-to-structure elucidation. First, its convention-dependent linearization allows the same molecular graph to be represented by different strings (Weininger 1988; JP et al. 2026), forcing the model to learn notation-specific syn-tax in addition to chemical regularities. Second, individual SMILES symbols do not explicitly represent interatomic re-lations or local chemical environments (Jiang et al. 2022). This representation mismatch not only weakens the model-ing of molecular topology during symbol-by-symbol gener-ation, but also makes it difficult to associate spectral peaks with chemically meaningful substructures. The latter is par-arXiv:2612.15597v1 [physics.chem-ph] 8 Dec 2026 ticularly important for vibrational spectroscopy, where peak positions and profiles are determined by functional groups within their local chemical environments (Coates 2000). A natural alternative is to translate spectra directly into discrete molecular units that encode local chemical environ-ments. Realizing this paradigm, however, requires addressing two modality-specific challenges (Zhang et al. 2025). On the molecular side, a finite vocabulary must distinguish diverse local atomic environments while preserving sufficient struc-tural information for graph reconstruction. On the spectral side, continuous vibrational signals must be discretized with-out smoothing, shifting, or merging the local peak profiles that carry diagnostic chemical information. To address these challenges, in this paper, we propose 
+
+CodeSpec , a discrete cross-modal translation framework for 
+
+de novo molecular structure elucidation from vibrational spectra. Rather than translating spectra into artificial 1D strings, CodeSpec operates on two modality-specific dis-crete codebooks. First, a graph-based molecular tokenizer learns an environment-aware atom-level codebook, where each token corresponds to atoms sharing highly similar chemical contexts, such as neighboring functional groups. Concurrently, a spectral tokenizer compresses continuous vibrational signals into a discrete spectral codebook, serv-ing as an information bottleneck while using a Differential-Consistency Reconstruction objective to preserve both ab-solute intensities and local peak morphology. Cross-modal generation is then formulated as a translation from spectral tokens to molecular tokens using an encoder–decoder Trans-former, enabling the model to generate molecules atom by atom rather than symbol by symbol. Experiments on QM9S-IR, QM9S-Raman, and FG26-IR demonstrate that CodeSpec consistently outperforms representative Transformer- and diffusion-based baselines. Moreover, interpretability studies reveal chemically meaningful correspondences between lo-cal molecular environments and spectral regions and show how the translator uses these correspondences to ground molecule generation in specific regions of the spectrum. Our contributions are summarized as follows: 
+
+• We formulate molecular structure elucidation as discrete translation from spectral tokens to molecular graph to-kens, avoiding SMILES-specific syntax. 
+
+• We develop dual codebooks for environment-aware atomic structures and peak-preserving spectral patterns, enabled by Differential-Consistency Reconstruction. 
+
+• CodeSpec achieves state-of-the-art top-k accuracy on QM9S and FG26, while revealing chemically meaningful spectrum–substructure correspondences. 
+
+## 2 Related Work 
+
+2.1 Structure Elucidation from Vibrational Spectra 
+
+Recent work often formulates structure elucidation as direct translation from a vibrational spectrum to a linearized molec-ular string. IBM (Alberts, Laino, and Vaucher 2024) demon-strates the effectiveness of encoder–decoder Transformers for modeling spectral features and long-range structural de-pendencies. PBSA (Wu et al. 2025) addresses coarse input sampling with fixed-size spectral patches that preserve finer-grained spectral detail. Subsequent work further develops this paradigm: IR2Mol (Alberts, Zipoli, and Laino 2025) in-troduces architectural refinements and constrained decoding, while TranSpec (Hu et al. 2025) improves spectral feature ex-traction and employs GNNs for structural validation. A second class of methods generates molecules directly in topological or geometric space. Reinforcement-learning approaches (Ellis, Iqbal, and Yoshimatsu 2023; Devata et al. 2024) construct molecules atom-by-atom using a chemistry-aware action set, but struggle with combinatorial complexity from ring closures. Alternatively, diffusion-based models can produce 2D graphs or 3D conformers by learning to establish chemical bonds or recover 3D coordinates from a given set of atoms, naturally capturing topological or geometric pri-ors (Wang et al. 2025). However, given the high cost of high-quality 3D data, 2D graph models offer a tractable path for learning bonding rules and atomic connectivity (Bohde et al. 2025). Despite their structural awareness, diffusion-based ap-proaches perform iterative refinement during inference; sam-pling multiple candidates repeats this multi-step process and compounds inference cost (Cheng, Sun, and Aspuru-Guzik 2025; Nie and Gao 2026). 
+
+2.2 Variational and Discrete Latent Models for Molecular Generation 
+
+Variational autoencoders (VAEs) (Pinheiro Cinelli et al. 2021; Gómez-Bombarelli et al. 2018) provide a principled framework for unsupervised representation learning. Early molecular VAEs introduce grammar- and parse-tree-based decoders to reduce syntactic collapse (Kusner, Paige, and Hernández-Lobato 2017; Dai et al. 2018). To escape the constraints of linearized representations, GraphVAE (Si-monovsky and Komodakis 2018) and JT-VAE (Jin, Barzi-lay, and Jaakkola 2018) introduce training directly over 2D graphs, summarizing molecules as graph-level continuous embeddings (Nguyen and Karolak 2025). This restores topo-logical consistency but inherits the posterior collapse prob-lem of continuous-latent VAEs. To address these issues, recent work has turned to discrete latent spaces obtained through vector quantization. VQGAE (Akhmetshin et al. 2023) learns a molecular VQ codebook and explores the resulting discrete latent space with a genetic algorithm in order to discover novel molecules; however, this scheme ul-timately remains a heuristic search guided by an external scoring function rather than modeling molecular structures. Other graph-autoencoder variants (Boget, Gregorova, and Kalousis 2024; Zheng, Wang, and Liu 2026) seek to model the structural priors. 
+
+## 3 Methods 
+
+3.1 Solution Overview 
+
+We address the problem of de novo molecular structure elu-cidation from vibrational spectra: given a vibrational spec-trum s ∈ RL, with L uniformly sampled wavenumber points per modality, recover the underlying 2D molecular graph 
+
+G = ( V, E) with atom labels ai and bond labels bij .Molecular Codebook   
+
+> Vector
+> Quantization
+> Molecular Token
+> Spectral Token
+> . . .
+> MLP
+> Layer Norm
+> Linear
+> Agg.
+> Graph Block ×N
+> 1𝐾 𝒢 − 1 𝐾 𝒢
+> MLP
+> Layer Norm
+> Linear
+> Agg.
+
+Indexing 
+
+> . . .
+
+Lookup 
+
+Spectral Codebook 
+
+Spectral 
+
+Tokenizer  Training 
+
+> Inference
+
+Molecul e
+
+Assembler 
+
+Spectrum 
+
+Reconstructor 
+
+> Layer Norm
+> Layer Norm
+> FFN
+> MHSA
+
+Transformer Block  ×N
+
+> . . .
+> Patch Emb.
+> Encoder Encoder
+
+Encoder 
+
+> <EOS>
+> <BOS>
+> Decoder Decoder
+
+Decoder 
+
+... 
+
+... ...  
+
+> . . .
+> 1𝐾 𝒮 − 1 𝐾 𝒮
+> . . .
+
+Translator  
+
+> Indexing Lookup
+
+Molecular 
+
+Tokenizer          
+
+> Training
+> Pair
+> Query
+> Spectrum
+> Generated
+> Molecule
+> Molecular Graph 𝒢
+> Vibrational Spectrum 𝐬
+> O
+> OH
+> O
+> . . .
+> . . .
+> Patch -wise
+> Linear Head  ∇
+> Layer Norm
+> Layer Norm
+> FFN
+> MHSA
+> Atom & Bond Emb.
+> Differential -Consistency
+> Reconstruction
+> Attn.
+> Vector
+> Quantization
+> <spec_3> <spec_16> <spec_98> <spec_118>
+> <atom_5> <atom_12> <atom_68> <atom_270>
+> Reconstructed Molecule 𝒢 (a)
+> (b)
+> (c)
+
+Figure 1: Overview of the CodeSpec architecture. (a) Stage 1: A molecule VQVAE tokenizes molecular graphs into tG by learning an environment-aware atom-level codebook. (b) Stage 2: Another spectrum VQVAE tokenizes patched spectra into tS .(c) Stage 3: Modeling structure elucidation as a cross-codebook translation task between tS and tG with a Transformer. CodeSpec decomposes the task into three components, illustrated in Figure 1. The molecular tokenizer com-presses each molecular graph into a sequence of discrete environment-aware atom-level tokens tG = ( tG 
+
+> 1
+
+, . . . , t G 
+
+> N
+
+)
+
+drawn from a molecular codebook CG ⊂ RdG . The spec-tral tokenizer compresses each spectrum into a sequence of discrete patch-level tokens tS = ( tS 
+
+> 1
+
+, . . . , t S 
+
+> M
+
+) drawn from a spectral codebook CS ⊂ RdS . The translator learns a con-ditional distribution pθ (tG | tS ) and autoregressively gen-erates a molecular token sequence with an encoder–decoder Transformer. The molecular decoder is then reused to assem-ble the generated tokens into a molecular graph. 
+
+3.2 Stage 1: Molecular Graph Tokenization 
+
+We frame molecular tokenization as a self-supervised 2D graph reconstruction task using a VQVAE. The autoencoder preserves essential topological and node features for faith-ful reconstruction, while the vector quantization bottleneck clusters continuous atomic embeddings into discrete tokens representing structurally similar atoms (Wang et al. 2026). We use a GNN encoder to leverage its inductive biases (per-mutation invariance, locality, and message passing (Liu et al. 2026a)) for molecular graphs. 
+
+Environment-aware Graph Encoder Let the molecule be G = ( V, E) with |V| = N . Atom features ai and bond features bij are first embedded to h(0)  
+
+> i
+
+and eij of dimension d
+
+through learned embedding tables. The GNN encoder Enc G
+
+then stacks Lenc graph message-passing blocks (Gilmer et al. 2017; Hamilton, Ying, and Leskovec 2017). At layer ℓ, each atom aggregates information from its graph neighborhood 
+
+N (i) = {j | (i, j ) ∈ E} , with bond embeddings injected: 
+
+m(ℓ) 
+
+> ij
+
+= W (ℓ) 
+
+> m
+
+h(ℓ) 
+
+> j
+
++ W (ℓ) 
+
+> e
+
+eij ,
+
+h(ℓ+1)  
+
+> i
+
+= h(ℓ) 
+
+> i
+
++ MLP (︂[︁ h(ℓ)
+
+> i
+
+⃦⃦ |N (i)|−1∑︁ j∈N (i)m(ℓ)
+
+> ij
+
+]︁)︂ , (1) 
+
+where [ · ∥ · ] denotes vector concatenation. The final atom representations zi ≡ h(Lenc ) 
+
+> i
+
+capture information about their local environment via message passing and aggregation. 
+
+Vector Quantization We discretize the continuous atom representations via a learned codebook CG =
+
+{c1, . . . , cKG } ⊂ Rd. Each zi is replaced by its nearest codeword (Van Den Oord, Vinyals et al. 2017): 
+
+tG 
+
+> i
+
+= arg min  
+
+> k∈{ 1,...,K G}
+
+⃦⃦ zi − ck⃦⃦ 22, zqi = ctG
+
+> i
+
+. (2) 
+
+Gradients flow through the quantizer via a straight-through estimator (STE) (Bengio, Léonard, and Courville 2013) to facilitate backpropagation through this operation, and the standard codebook commitment loss is 
+
+LG 
+
+> vq
+
+= 1
+
+N
+
+> N
+
+∑︂ 
+
+> i=1
+
+(︂⃦⃦ 
+
+sg[ zi] − ctG
+
+> i
+
+⃦⃦  
+
+> 22
+
++ βG⃦⃦ zi − sg[ ctG
+
+> i
+
+]⃦⃦ 22)︂ , (3) 
+
+where sg[ ·] denotes the stop-gradient operator. This quantiza-tion yields a fine-grained, semantically rich codebook where each codeword represents a distinct class of atoms sharing similar local chemical environments, such as specific func-tional groups, branching patterns, or ring systems. 
+
+Molecular Graph Assembler The graph decoder Dec G
+
+reconstructs G from atom-level tokens tG . Because standard message-passing GNNs are bounded by the 1-Weisfeiler-Lehman test (Morris et al. 2019), they cannot distinguish some structurally equivalent atoms (You et al. 2021; Xu et al. 2018), making faithful reconstruction of symmetric molecules ambiguous. To overcome the inherent limit, we add learnable positional embeddings to the decoder, fol-lowing prior discrete graph autoencoding approaches (Bo-get, Gregorova, and Kalousis 2024; Akhmetshin et al. 2023; Zheng, Wang, and Liu 2026). We then apply graph blocks on the complete graph without ground-truth bond features, enforcing the decoder to recover topology from the discrete atom-level tokens. Following sev-eral layers of dense graph blocks, the decoder yields final node representations ri. ri is fed to two prediction heads. The atom head predicts atom types, and the bond head pre-dicts the type of every potential edge (i, j ):
+
+patom  
+
+> i
+
+= softmax( Wa ri) ,
+
+pbond  
+
+> ij
+
+= softmax( Wb [ri ∥ rj ] + Wb [rj ∥ ri]) . (4) 
+
+Molecular tokenization is trained with a node-level cross-entropy Latom on atom types, a pairwise cross-entropy Lbond 
+
+on bond types over all (︁ N
+
+> 2
+
+)︁ atom pairs, and the VQ term, yielding the objective 
+
+LG = Latom + Lbond + λG LG
+
+> vq
+
+. (5) 
+
+3.3 Stage 2: Spectrum Tokenization 
+
+Patch Encoding and Quantization Instead of lossy down-sampling (Alberts, Laino, and Vaucher 2024) or integer quantization (Wu et al. 2025; Alberts, Zipoli, and Laino 2025) at the input, we learn a spectral vocabulary through self-supervision while retaining the input resolution. We di-vide s ∈ RL into M = ⌈L/P ⌉ non-overlapping patches 
+
+{Pm ∈ RP }Mm=1 , zero-padding the final patch if necessary. Each patch is linearly projected to width dS and combined with a positional embedding ppos  
+
+> m
+
+:
+
+x(0)  
+
+> m
+
+= Wp Pm + ppos  
+
+> m
+
+. (6) 
+
+The patches are subsequently processed by a Transformer encoder Enc S , producing H ∈ RM ×dS . The continuous patch representations are then quantized: 
+
+tS 
+
+> m
+
+= arg min  
+
+> k∈{ 1,...,K S}
+
+⃦⃦ Hm − ck⃦⃦ 22 (7) 
+
+with codebook CS = {c1, . . . , cKS }. Each spectral to-ken therefore represents a recurring local spectral pattern. Beyond providing a discrete interface to the downstream Transformer-based translator, vector quantization acts as an information bottleneck that can map small input variations to the same code and suppress redundant fluctuations. 
+
+Differential-Consistency Reconstruction The spectral decoder Dec S mirrors the encoder’s architecture, followed by a linear prediction head that reconstructs the continu-ous spectrum ˆs from discrete patch tokens tS . The chemi-cal information within a spectrum is primarily encoded in the positions and shapes of its peaks. Consequently, relying solely on a standard pointwise MSE, which sometimes yields smoothed reconstructions that merge adjacent peaks, leads to chemical semantic inconsistency. To ensure the reconstruc-tion is faithful to not only absolute intensities but also local spectral profiles, we adopt a differential-consistency recon-struction loss: 
+
+LS 
+
+> recon
+
+= α⃦⃦ ˆs − s⃦⃦ 22 + β⃦⃦ ∇ˆs − ∇ s⃦⃦ 22
+
+α + β , (8) 
+
+where ∇ denotes the first-order difference operator along the sequence dimension, and α and β are balancing coefficients. Analogous to the molecular tokenization in Stage 1, the spec-tral codebook is updated via the STE and a corresponding VQ commitment loss LS
+
+> vq
+
+. The reconstruction constraint is then combined with the codebook term to form the overall spectrum tokenization objective:                  
+
+> LS
+> vq =1
+> M
+> M∑︂
+> m=1 (︂⃦⃦
+> sg[ Hm]−ctS
+> m⃦⃦
+> 22+βS⃦⃦ Hm−sg[ ctS
+> m]⃦⃦ 22)︂ ,
+> LS=LS
+> recon +λSLS
+> vq .
+
+(9) 
+
+3.4 Stage 3: Learning the Cross-Codebook Translation with a Transformer 
+
+For Stage 3, we freeze the independently trained spectral and molecular tokenizers and use them to map their re-spective inputs to discrete code-index sequences. Specifi-cally, the spectral encoder and quantization layer produce 
+
+tS ∈ { 1, . . . , K S }M , while their molecular counterparts produce tG ∈ { 1, . . . , K G }N . Representing both modalities with discrete vocabularies allows us to formulate structure elucidation as conditional translation from tS to tG . We im-plement this mapping with an encoder–decoder Transformer based on BART (Lewis et al. 2020). Its decoder generates the molecular token sequence autoregressively by factorizing 
+
+pθ(︂ tG⃓⃓ tS)︂ = 
+
+> N+1
+
+∏︂ 
+
+> n=1
+
+pθ(︂ tG
+
+> n
+
+⃓⃓ tG
+
+> <n
+
+, tS)︂ , (10) 
+
+through cross-attention to the encoder output. Specifically, the discrete spectral tokens tS are first embedded and pro-cessed via self-attention within the encoder to form the con-tinuous memory states HS . Letting HG 
+
+> <n
+
+denote the current hidden states of the decoder, we introduce a temperature parameter τ > 0 into the cross-attention:                     
+
+> Q<n =HG
+> <n WQ,K=HSWK,V=HSWV,
+> CrossAttention (︂ HG
+> <n ,HS)︂ =softmax (︃ Q<n K⊤
+> τ√dk)︃ V.
+
+(11) 
+
+where WQ, WK , WV are trainable projection matrices. Be-cause each generation step emits one atom-level token rather than one SMILES character, the translator effectively con-structs molecules atom by atom rather than symbol by symbol ,which removes the burden of learning convention-dependent linguistic syntax. The translation objective is optimized using cross-entropy loss:                 
+
+> Ltrans =−1
+> N+1 ∑︁ N+1
+> n=1 ∑︁ |C G|
+> k=1 qn[k] log pθ(︁ tG
+> n=k⃓⃓ tG
+> <n ,tS)︁ ,
+
+(12) 
+
+where qn is the label-smoothed distribution for the n-th target token over the molecular codebook CG .
+
+3.5 Staged Training and Inference 
+
+Prior to training the translator, the molecular and spectral tokenizers are optimized via LG and LS , respectively. Be-ing mutually independent and significantly more lightweight than the translator, these two stages incur minimal compu-tational overhead and the two tokenizers can optionally be trained in parallel. Once converged (achieving >0.99 for both molecular reconstruction rate and spectral cosine similarity Class Method QM9S-IR QM9S-Raman FG26-IR top-1 top-3 top-5 top-1 top-3 top-5 top-1 top-3 top-5 RNN MSNovelist 29 .59 ±1.07 43 .47 ±1.63 53 .07 ±2.43 36 .16 ±1.85 53 .01 ±1.07 59 .18 ±3.04 28 .22 ±1.71 32 .47 ±1.48 39 .84 ±2.49                                                                                  
+
+> Spec2Mol 33 .63 ±2.78 43 .12 ±3.90 50 .01 ±2.03 38 .90 ±3.21 51 .61 ±2.59 59 .37 ±2.24 28 .92 ±2.48 31 .90 ±2.41 34 .28 ±3.81
+> Diff. DiffMS 12 .93 ±4.59 32 .38 ±5.33 53 .63 ±4.53 11 .59 ±5.07 33 .60 ±6.71 51 .03 ±5.00 14 .20 ±5.45 33 .18 ±5.26 46 .63 ±7.91
+> DiffSpectra 40 .24 ±5.03 52 .65 ±7.59 60 .98 ±8.18 40 .50 ±4.11 51 .55 ±6.32 68 .50 ±7.54 28 .60 ±5.07 45 .97 ±5.55 50 .35 ±4.83
+> Trans. IBM 49 .87 ±1.63 56 .34 ±1.12 62 .21 ±1.09 56 .12 ±0.79 71 .23 ±0.85 75 .23 ±1.21 37 .46 ±0.92 43 .62 ±1.24 47 .74 ±1.32
+> IR2Mol 58 .37 ±1.96 72 .13 ±1.65 77 .58 ±2.52 63 .05 ±1.39 76 .86 ±2.97 79 .32 ±1.80 46 .91 ±1.07 53 .79 ±2.87 60 .33 ±1.71
+> PBSA-SELFIES 47 .00 ±1.30 53 .20 ±1.55 54 .78 ±2.56 58 .01 ±0.64 59 .62 ±2.14 60 .24 ±1.42 35 .28 ±0.50 37 .44 ±2.23 38 .55 ±2.35
+> PBSA 67 .43 ±0.66 82 .06 ±0.82 83 .57 ±0.65 70 .24 ±0.63 84 .09 ±0.60 86 .71 ±0.49 46 .74 ±1.15 52 .55 ±1.29 58 .75 ±1.21
+> TranSpec 63 .43 ±0.23 76 .78 ±0.30 81 .23 ±0.78 72 .87 ±0.84 85 .20 ±0.61 87 .83 ±0.81 50 .68 ±0.49 59 .63 ±0.50 64 .16 ±0.40
+> CodeSpec 76 .10 ±0.36 85 .97 ±0.87 88 .15 ±0.29 80 .71 ±0.48 88 .23 ±0.65 89 .64 ±0.70 55 .22 ±0.51 66 .75 ±0.69 70 .32 ±0.35
+
+Table 1: Performance comparison on the QM9S-IR, QM9S-Raman, and FG26-IR datasets. Results are reported as mean ± one standard deviation. The best and second-best mean results are highlighted in bold and underlined, respectively. The improvement of CodeSpec over the second-best baseline is statistically significant under a paired t-test with p < 0.01 .on the validation set), we cache the discrete token sequences on the training set to efficiently train the cross-modal trans-lator with Ltrans .At inference, given an unseen spectrum s, we (i) run the spectral tokenizer to obtain tS ; (ii) autoregressively generate molecular tokens with beam search of width B, yielding the top-k candidate sequences {ˆtG
+
+> (b)
+
+}kb=1 ; and (iii) feed each can-didate through the frozen molecular assembler to recover the corresponding 2D molecular graph ˆG(b) = Dec G(︂ ˆtG
+
+> (b)
+
+)︂ . This design effectively decouples the generation process (Meng et al. 2026): the translator predicts the necessary structural primitives, while the assembly of chemically valid graphs is delegated to the decoder of the molecular VQVAE, leverag-ing its pre-learned topological rules and strong generative capacity. 
+
+## 4 Experiments 
+
+4.1 Experiment Setup 
+
+Baselines: We compare CodeSpec with MSNovelist (Stravs et al. 2022), Spec2Mol (Litsa et al. 2023), DiffMS (Bo-hde et al. 2025), DiffSpectra (Wang et al. 2025), IBM (Al-berts, Laino, and Vaucher 2024), PBSA (Wu et al. 2025), IR2Mol (Alberts, Zipoli, and Laino 2025), and TranSpec (Hu et al. 2025). 
+
+Datasets: We conduct our experiments on two public datasets: QM9S (Zou et al. 2023) and FG26 (Tao et al. 2026). QM9S is partitioned into IR and Raman subsets. FG26 cov-ers a broader range of heavy-atom types, providing a more chemically diverse benchmark. 
+
+Implementation Details: We evaluate with top-k accu-racy ( k ∈ { 1, 3, 5}) (Wang et al. 2023). To encourage the model to learn intrinsic structure–spectrum relationships rather than dataset-specific biases, we augment both molec-ular representations and spectra during training. Following the original setting (Zou et al. 2023), we use a 90%/5%/5% train/validation/test split, fixed across all stages to prevent data leakage. We optimize with AdamW (Loshchilov and Hutter 2017) and train on NVIDIA RTX PRO 6000 GPUs. 
+
+4.2 Performance Comparisons 
+
+Table 1 compares CodeSpec with RNN-, diffusion-, and Transformer-based baselines on QM9S-IR, QM9S-Raman, and FG26-IR. We run every model three times and report the mean and one standard deviation. CodeSpec achieves the best mean performance across all nine dataset–metric combinations, improving top-1 accuracy over the second-best method by 12.86%, 10.76%, and 8.96% on the three datasets, respectively. The Transformer baselines generally outperform the RNN models, consistent with the advantage of self-attention in modeling long-range dependencies in molecular sequences. CodeSpec further surpasses Transformers that directly gen-erate 1D SMILES or SELFIES, supporting the use of an environment-aware atom codebook as the generation target. Diffusion baselines incorporate useful 2D or 3D structural priors and model diverse molecular distributions through stochastic denoising. In our experiments, however, this strength does not translate into higher exact top-k structure-recovery accuracy. Autoregressive sequence models instead use beam search to rank high-probability discrete token se-quences. Overall, the results support decoupling structural representation learning from cross-modal translation: Code-Spec combines graph-derived structural priors with autore-gressive Transformer generation. 
+
+4.3 Interpretability Studies 
+
+Interpretability plays a crucial role in structure elucidation. On the one hand, it facilitates the validation and even discov-ery of spectroscopic rules; on the other hand, establishing a reliable relationship between spectra and molecular sub-structures paves the way for advanced downstream chemical tasks, such as spectra-driven molecular discovery (Green, Fuemmeler, and Hele 2022). Our proposed CodeSpec inherently offers strong inter-pretability. Fundamentally, each peak in a vibrational spec-trum corresponds to the energy difference of a normal mode transition for a specific molecular group within its local chemical environment (Coates 2000). By design, our molec-ular tokens encapsulate an atom along with its functional group and local chemical environment, while the patch-wise <atom_146> 
+
+> <atom_ 298>
+
+……  
+
+> NC1CC2CN2C1C#N
+> (a) (b) CN(C)C1(CC#N)CC1
+> (c)
+> CCC(C)C1NC1C#N
+> <spec_281> at patch 55 <atom_146> <spec_281> at patch 55 <spec_281> at patch 55 <atom_146> <atom_146>
+
+Figure 2: (a) Three molecules for nitrile-associated tokens <atom_146> and <atom_298> . (b) The strongest NPMI 0.352 between <atom_146> and <spec_281> at patch 55 corresponds to the nitrile characteristic peak. (c) Comparison between the mean attention weights and the maximum NPMI at each patch for <atom_146> , r = 0 .587 .
+
+Token source QM9S-IR FG26-IR Stage 1 (molecular tokenizer) 99.80 98.63 Stage 2 (spectral tokenizer) 100.00 100.00 Stage 3 (translator) 100.00 96.68 
+
+Table 2: Test-set codebook utilization (%). Stage 3 counts molecular tokens in translator output. spectral tokens capture the distinct spectral profiles within specific regions. To validate CodeSpec’s interpretability, we first iden-tify a set of chemical functional-group roles Φ using SMARTS (Daylight Chemical Information Systems 2019) and designate a specific focal atom to represent each sub-structure. For each role ϕ ∈ Φ, we compute the conditional probability P (ϕ | tG ) and functional-group entropy to eval-uate the purity of the molecular token tG . Second, to estab-lish the association between molecular and spectral tokens, we compute the Normalized Pointwise Mutual Information (NPMI) (Bouma 2009) between a given molecular token and all possible spectral tokens at each patch m ∈ { 1, . . . , M },constructing an NPMI matrix. In the matrix, a patch-wise spectral token with high NPMI is a strong condition for gen-erating the molecular token. By further filtering for tokens that exhibit distinct peak-like vibrational modes, we can de-termine both the positions and the spectral profiles of the characteristic peaks for the functional group. 
+
+Codebook Coverage and Token Specificity. Table 2 re-ports codebook utilization on held-out data across the three stages. The 96.68–100% utilization rules out gross code-book collapse and shows that the translator is not restricted to a small subset of molecular tokens. For the molecular to-kens of two datasets, the average functional-group entropy is 0.082–0.096, indicating that most tokens have low-entropy functional-group distributions and typically correspond to a single group. Specifically, 59.0–60.7% of the utilized tokens are group-specific (non-mixture), whereas 39.3–41.0% are associated with multiple functional groups (mixture). Thus, CodeSpec combines broad vocabulary coverage with pre-dominantly group-selective molecular tokens. 
+
+Token–Spectrum Correspondence. We use the nitrile func-tional group as a case study, with its nitrogen atom as the focal atom. Within the validation set of QM9S-IR, this group appears 860 times. Our graph tokenizer encodes this group into two molecular tokens: <atom_146> (823 occur-rences) and <atom_298> (37 occurrences). Meanwhile, the conditional probability P (ϕ | tG ) for the nitrile role is 100% for both tokens. These two observations demon-strate a bidirectional exclusive correspondence. As illus-trated in Figure 2(a), <atom_298> specifically represents a nitrile group attached to an aliphatic polycyclic system, while <atom_146> captures a more generic nitrile envi-ronment. This confirms that our molecular tokenizer learns fine-grained, chemically meaningful local substructures. We then examine the spectral associations of 
+
+<atom_146> . After evaluating its maximum NPMI in all 
+
+M patches (patch-maximum NPMI) and filtering for spectral tokens that physically represent absorption peaks, we iden-tify patch 55 (with <spec_281> ) as the region with the highest statistical association. In our configuration, patch 55 maps to the 2260–2292 cm −1 region. This data-driven dis-covery aligns with established chemical domain knowledge, as the characteristic peak of the nitrile typically appears in 2240–2280 cm −1 (Coates 2000) (Figure 2(b)). 
+
+Grounding Molecular-Token Generation. Having iden-tified this token–spectrum correspondence, we investigate whether the translator utilizes it during generation via cross-attention. We extract the mean cross-attention weights at each patch when the model generates <atom_146> . As shown in Figure 2(c), the spatial distribution of attention weights ex-hibits a correlation with the patch-maximum NPMI (Spear-man r = 0 .587 ). Notably, the attention scores reach a maxi-mum at patch 55, coinciding with the region of highest NPMI and the nitrile absorption peak. This indicates that the model successfully directs its focus toward the characteristic region of the nitrile group. Beyond this positional correlation, we quantitatively assess the token-level alignment by computing the correlation between the attention scores for each patch-wise spectral token and the NPMI matrix, observing a strong Spearman correlation of 0.519. Together, these results show that the learned correspon-dences between local molecular environments and spectral regions align with established spectroscopic rules and that the translator uses them to ground molecular-token generation in specific regions of the spectrum. To examine their generality, we repeat the analysis for primary-amine nitrogen, terminal-alkyne carbon, and the more complex amide-nitrogen envi-ronment. Across all four environments, the strongest associa-tions recover established characteristic bands, and the NPMI and attention profiles correlate with Spearman r > 0.5. Fur-ther experiments confirm that the translator relies on the iden-tified characteristic bands when predicting the corresponding molecular tokens and that token-conditioned prototype spec-tra recover the corresponding vibrational signatures. 
+
+4.4 Ablation Studies 
+
+To assess the effectiveness of core components, we compare the complete model with the following variants: (1) SMILES :employing SMILES as the translator target instead of molec-ular tokens; (2) w/o mol-token : replacing the molecular tok-enizer with a standard graph autoencoder that learns contin-uous graph-level latents; (3) w/o spec-token : bypassing spec-trum tokenization to feed continuous patch representations directly into the translator; (4) w/o DC : removing differential-consistency reconstruction and adopting standard MSE as the spectrum reconstruction loss. As illustrated in Figure 3(a), the largest degradations arise from the molecular-side variants. Molecular graph tokens substantially outperform convention-dependent 1D SMILES strings as the translation target. The w/o mol-token result further suggests that the gain is not explained solely by self-supervised learning: autoregressively modeling discrete molecular graph tokens contributes substantially. Its larger degradation on FG26-IR may reflect the greater difficulty of learning continuous graph-level representations for the larger molecular graphs in FG26. On the spectral side, the spectral tokenizer converts high-resolution continuous spectra into a compact vocabulary of recurring local patterns, providing a discrete bottleneck for cross-modal translation. More importantly, its primary role is to enable the token-level spectrum–structure association analyses above, rather than solely to improve predictive accu-racy. Replacing differential-consistency reconstruction with standard MSE also reduces accuracy across all three datasets, QM9S-IR QM9S-Raman FG26-IR 30 40 50 60 70 80          
+
+> Top-1 accuracy (%)  76.1 80.7 55.2 66.0 72.2 45.8 70.3 75.9 45.8 75.3 79.3 53.2 73.7 78.3 53.0
+> 256 512 1024 2048 40 50 60 70 80
+> Top-1 accuracy (%)  Codebook size K
+> 16 24 32 48 64
+> Patch size P
+> 0.05 0.1 0.4 0.7 11.3 1.6
+> Attention temp. τ
+> (a) Ablation study (b) Hyperparameter analysis
+> Full SMILES w/o mol-token w/o spec-token w/o DC
+> QM9S-IR QM9S-Raman FG26-IR
+
+Figure 3: Ablation and hyperparameter analyses. (a) Top-1 accuracy of the full model and its variants. (b) Effects of codebook size, spectral patch size, and attention temperature. supporting the value of preserving local peak morphology during spectral tokenization. 
+
+4.5 Hyperparameter Analysis 
+
+Figure 3(b) summarizes the effects of three key hyperpa-rameters. Codebook Size ( K = KG = KS ): Small code-books provide insufficient capacity for diverse atomic en-vironments and local spectral patterns. Increasing K ini-tially improves accuracy, whereas larger codebooks can yield sparse token occurrences and make each cross-modal token mapping harder to estimate. Spectral Patch Size ( P ): Apatch size of 32 provides the best observed balance across the three datasets. Larger patches reduce sequence length but coarsen local spectral detail, while smaller patches preserve finer resolution at the cost of longer token sequences and greater computation. Attention Temperature ( τ ): Decreas-ing τ from 1.6 to 0.1 improves accuracy across all datasets by sharpening the cross-attention distribution. Reducing it further to 0.05 lowers performance, consistent with overly concentrated attention and more difficult optimization. 
+
+## 5 Conclusion 
+
+In this work, we introduced CodeSpec, a dual-codebook framework for de novo molecular structure elucidation from vibrational spectra. By discretizing environment-aware atomic structures and local spectral patterns, CodeSpec com-bines graph-derived structural priors with autoregressive cross-modal translation. Experiments on QM9S and FG26 demonstrate consistent improvements in exact top-k accu-racy. Complementary analyses across diverse functional-group environments show that CodeSpec recovers associ-ations between local molecular environments and diagnos-tic spectral regions that align with established spectroscopic rules, and that the translator relies on these chemically mean-ingful correspondences during molecular-token generation. Acknowledgments 
+
+This work was supported in part by New Generation Arti-ficial Intelligence-National Science and Technology Major Project (Grant No. 2025ZD0122601), the National Natu-ral Science Foundation of China (Grant No. 62506348), the Natural Science Foundation of Anhui Province (Grant No. 2508085QF211). 
+
+## References 
+
+Adhikary, R.; Zimmermann, J.; and Romesberg, F. E. 2017. Transparent window vibrational probes for the characteriza-tion of proteins with high structural and temporal resolution. 
+
+Chemical reviews , 117(3): 1927–1969. Akhmetshin, T.; Lin, A.; Madzhidov, T.; and Varnek, A. 2023. Construction of order-independent molecular frag-ments space with vector quantised graph autoencoder. Chem-Rxiv .Alberts, M.; Laino, T.; and Vaucher, A. C. 2024. Leveraging infrared spectroscopy for automated structure elucidation. 
+
+Communications Chemistry , 7(1): 268. Alberts, M.; Zipoli, F.; and Laino, T. 2025. Setting new benchmarks in AI-driven infrared structure elucidation. Dig-ital Discovery , 4(7): 1936–1943. Becucci, M.; and Melandri, S. 2016. High-resolution spec-troscopic studies of complexes formed by medium-size or-ganic molecules. Chemical Reviews , 116(9): 5014–5037. Bengio, Y.; Léonard, N.; and Courville, A. 2013. Estimat-ing or propagating gradients through stochastic neurons for conditional computation. arXiv preprint arXiv:1308.3432 .Boget, Y.; Gregorova, M.; and Kalousis, A. 2024. Discrete graph auto-encoder. Transactions on machine learning re-search , 2024(3). Bohde, M.; Manjrekar, M.; Wang, R.; Ji, S.; and Coley, C. W. 2025. DiffMS: Diffusion Generation of Molecules Condi-tioned on Mass Spectra. In ICML , 4737–4756. PMLR. Bouma, G. 2009. Normalized (pointwise) mutual informa-tion in collocation extraction. Proceedings of GSCL , 30: 31–40. Cheng, A. H.; Sun, C.; and Aspuru-Guzik, A. 2025. Scal-able autoregressive 3d molecule generation. arXiv preprint arXiv:2505.13791 .Coates, J. 2000. Interpretation of infrared spectra, a practical approach. Encyclopedia of analytical chemistry , 12: 10815– 10837. Dai, H.; Tian, Y.; Dai, B.; Skiena, S.; and Song, L. 2018. Syntax-Directed Variational Autoencoder for Struc-tured Data. In ICLR .Daylight Chemical Information Systems, I. 2019. SMARTS-A Language for Describing Molecular Patterns. Daylight Theory Manual. Devata, S.; Sridharan, B.; Mehta, S.; Pathak, Y.; Laghu-varapu, S.; Varma, G.; and Priyakumar, U. D. 2024. DeepSPInN–deep reinforcement learning for molecular structure prediction from infrared and 13 C NMR spectra. 
+
+Digital Discovery , 3(4): 818–829. Ellis, J. D.; Iqbal, R.; and Yoshimatsu, K. 2023. Deep q-learning-based molecular graph generation for chemical structure prediction from infrared spectra. IEEE Transac-tions on Artificial Intelligence , 5(2): 634–646. Gilmer, J.; Schoenholz, S. S.; Riley, P. F.; Vinyals, O.; and Dahl, G. E. 2017. Neural message passing for quantum chemistry. In ICML , 1263–1272. Pmlr. Gómez-Bombarelli, R.; Wei, J. N.; Duvenaud, D.; Hernández-Lobato, J. M.; Sánchez-Lengeling, B.; Sheberla, D.; Aguilera-Iparraguirre, J.; Hirzel, T. D.; Adams, R. P.; and Aspuru-Guzik, A. 2018. Automatic chemical design using a data-driven continuous representation of molecules. ACS central science , 4(2): 268–276. Green, J. D.; Fuemmeler, E. G.; and Hele, T. J. 2022. In-verse molecular design from first principles: Tailoring or-ganic chromophore spectra for optoelectronic applications. 
+
+The Journal of Chemical Physics , 156(18). Hamilton, W.; Ying, Z.; and Leskovec, J. 2017. Inductive representation learning on large graphs. NeurIPS , 30. Harnik, Y.; Cohen, N.; Kendler, S.; Tzanani, N.; and Milo, A. 2026. Aligning Mass Spectrometry with Molecular Repre-sentations for Guiding de novo Structure Prediction. Chem-Rxiv .Hoogeboom, E.; Satorras, V. G.; Vignac, C.; and Welling, M. 2022. Equivariant diffusion for molecule generation in 3d. In ICML , 8867–8887. PMLR. Hu, T.; Zou, Z.; Li, B.; Zhu, T.; Gu, S.; Jiang, J.; Luo, Y.; and Hu, W. 2025. Deep Learning for Bidirectional Transla-tion between Molecular Structures and Vibrational Spectra. 
+
+Journal of the American Chemical Society , 147(31): 27525– 27536. Jablonka, K. M.; Patiny, L.; and Smit, B. 2022. Making Molecules Vibrate: Interactive Web Environment for the Teaching of Infrared Spectroscopy. J. Chem. Educ. , 99(2): 561–569. Jiang, J.; Zhang, R.; Zhao, Z.; Ma, J.; Liu, Y.; Yuan, Y.; and Niu, B. 2022. MultiGran-SMILES: multi-granularity SMILES learning for molecular property prediction. Bioin-formatics , 38(19): 4573–4580. Jin, W.; Barzilay, R.; and Jaakkola, T. 2018. Junction tree variational autoencoder for molecular graph generation. In 
+
+ICML , 2323–2332. PMLR. JP, S.; Bhadra, P.; Sukumar, N.; and KP, S. 2026. Molecular Representations for AI in Chemistry and Materials Science: An NLP Perspective. arXiv:2603.05525. Kusner, M. J.; Paige, B.; and Hernández-Lobato, J. M. 2017. Grammar variational autoencoder. In ICML , 1945–1954. PMLR. Lewis, M.; Liu, Y.; Goyal, N.; Ghazvininejad, M.; Mohamed, A.; Levy, O.; Stoyanov, V.; and Zettlemoyer, L. 2020. BART: Denoising Sequence-to-Sequence Pre-training for Natural Language Generation, Translation, and Comprehension. In 
+
+ACL , 7871–7880. Litsa, E. E.; Chenthamarakshan, V.; Das, P.; and Kavraki, L. E. 2023. An end-to-end deep learning framework for translating mass spectra to de-novo molecules. Communica-tions Chemistry , 6(1): 132. Liu, L.; Gu, H.; Sun, Y.; Wang, S.; and Wang, C. 2026a. Revisiting Graph Collaborative Filtering: A Propagator-Conditioned Optimization Perspective. arXiv:2612.09108. Liu, L.; Song, Y.; Shen, D.; Yin, B.; Li, H.; Zhang, Y.; and Wang, C. 2026b. Rethinking Popularity Bias in Collaborative Filtering via Analytical Vector Decomposition. In KDD, Vol. 1, 879–890. Loshchilov, I.; and Hutter, F. 2017. Decoupled weight decay regularization. arXiv preprint arXiv:1711.05101 .Meng, J.; Zhang, R.; Zhang, Z.-a.; Liu, S.; Qi, X.; Xu, X.; Zhang, Y.; Xiong, H.; and Wang, C. 2026. CEDAR: Con-trolled and Event-Driven Demand Forecasting via Residual Decomposition. In KDD, Vol. 2 , 7797–7808. Morris, C.; Ritzert, M.; Fey, M.; Hamilton, W. L.; Lenssen, J. E.; Rattan, G.; and Grohe, M. 2019. Weisfeiler and leman go neural: Higher-order graph neural networks. In AAAI ,volume 33, 4602–4609. Muro, C. K.; Doty, K. C.; Bueno, J.; Halamkova, L.; and Lednev, I. K. 2015. Vibrational spectroscopy: recent devel-opments to revolutionize forensic science. Analytical chem-istry , 87(1): 306–327. Nguyen, T.; and Karolak, A. 2025. Transformer graph vari-ational autoencoder for generative molecular design. Bio-physical Journal , 124(22): 3867–3875. Nie, J.; and Gao, P. 2026. FlowMS: Flow Matching for De Novo Structure Elucidation from Mass Spectra. arXiv preprint arXiv:2603.18397 .Pinheiro Cinelli, L.; Araújo Marins, M.; Barros da Silva, E. A.; and Lima Netto, S. 2021. Variational autoencoder. In 
+
+Variational methods for machine learning with applications to deep networks , 111–149. Springer. Renner, G.; Nellessen, A.; Schwiers, A.; Wenzel, M.; Schmidt, T. C.; and Schram, J. 2019. Data preprocessing & evaluation used in the microplastics identification pro-cess: A critical review & practical guide. TrAC Trends in Analytical Chemistry , 111: 229–238. Simonovsky, M.; and Komodakis, N. 2018. Graphvae: To-wards generation of small graphs using variational autoen-coders. In ICANN , 412–422. Springer. Stravs, M. A.; Dührkop, K.; Böcker, S.; and Zamboni, N. 2022. MSNovelist: de novo structure generation from mass spectra. Nature Methods , 19(7): 865–870. Sun, D.-W. 2009. Infrared spectroscopy for food quality analysis and control . Academic press. Sun, X.; Wei, W.; Rao, J.; Xie, J.; and Yang, Y. 2026. De Novo Molecular Generation from Mass Spectra via Many-Body Enhanced Diffusion. Proc. AAAI Conf. Artif. Intell. ,40(2): 1042–1050. Tao, S.; Huang, M.; Wang, L.; Feng, S.; Han, Y.; He, J.; Huang, Y.; Jia, Z.; Zhou, D.; Feng, Y.; et al. 2026. Genera-tion of Tailorable Multi-Property Molecules via Multimodal Spectral Fusion Evolution. ChemRxiv .Tinetti, G.; Encrenaz, T.; and Coustenis, A. 2013. Spec-troscopy of planetary atmospheres in our Galaxy. The As-tronomy and Astrophysics Review , 21(1): 63. Van Den Oord, A.; Vinyals, O.; et al. 2017. Neural discrete representation learning. NeurIPS , 30. Wang, C.; Song, Y.; Ye, J.; Qin, C.; Shen, D.; Liu, L.; Wang, X.; and Zhang, Y. 2026. FACE: A General Framework for Mapping Collaborative Filtering Embeddings into LLM To-kens. NeurIPS , 38: 146012–146039. Wang, C.; Zhu, H.; Wang, P.; Zhu, C.; Zhang, X.; Chen, E.; and Xiong, H. 2021. Personalized and Explainable Employee Training Course Recommendations: A Bayesian Variational Approach. ACM Transactions on Information Systems , 40(4): 1–32. Wang, C.; Zhu, H.; Zhu, C.; Qin, C.; Chen, E.; and Xiong, H. 2023. SetRank: A Setwise Bayesian Approach for Collabo-rative Ranking in Recommender System. ACM Transactions on Information Systems , 42(2): 1–32. Wang, L.; Rong, Y.; Xu, T.; Zhong, Z.; Liu, Z.; Wang, P.; Zhao, D.; Liu, Q.; Wu, S.; and Zhang, Y. 2025. Diffspectra: Molecular structure elucidation from spectra using diffusion models. arXiv preprint arXiv:2507.06853 .Weininger, D. 1988. SMILES, a chemical language and infor-mation system. 1. Introduction to methodology and encoding rules. J. Chem. Inf. Comput. Sci. , 28(1): 31–36. Wu, W.; Leonardis, A.; Jiao, J.; Jiang, J.; and Chen, L. 2025. Transformer-based models for predicting molecular struc-tures from infrared spectra using patch-based self-attention. 
+
+The Journal of Physical Chemistry A , 129(8): 2077–2085. Xiong, Z.; Zhang, Y.; Alauddin, F.; Cheng, C. X.; An, J. S.; Seyedsayamdost, M. R.; and Zhong, E. D. 2025. Atomic Diffusion Models for Small Molecule Structure Elucidation from NMR Spectra. In NeurIPS .Xu, K.; Hu, W.; Leskovec, J.; and Jegelka, S. 2018. How powerful are graph neural networks? arXiv preprint arXiv:1810.00826 .Xu, M.; Powers, A. S.; Dror, R. O.; Ermon, S.; and Leskovec, J. 2023. Geometric latent diffusion models for 3d molecule generation. In ICML , 38592–38610. PMLR. You, J.; Gomes-Selman, J. M.; Ying, R.; and Leskovec, J. 2021. Identity-aware graph neural networks. In AAAI , vol-ume 35, 10737–10745. Zhang, S.; Chen, L.; Shen, D.; Wang, C.; and Xiong, H. 2025. Hierarchical Time-Aware Mixture of Experts for Multi-Modal Sequential Recommendation. In WWW , 3672– 3682. Zheng, H.; Wang, C.; and Liu, Y. 2026. Graph VQ-Transformer (GVT): Fast and Accurate Molecular Genera-tion via High-Fidelity Discrete Latents. In AAAI , volume 40, 28804–28811. Zou, Z.; Zhang, Y.; Liang, L.; Wei, M.; Leng, J.; Jiang, J.; Luo, Y.; and Hu, W. 2023. A deep learning model for predicting selected organic molecular spectra. Nature Com-putational Science , 3(11): 957–964. Technical Appendix 
+
+## A Additional Implementation Details 
+
+The reported CodeSpec results use neither model ensembling nor chemical formulas as input. To compute top-k accuracy, we convert predictions and ground-truth labels to canonical SMILES and perform exact string matching. 
+
+A.1 Dataset Details of FG26 
+
+The FG26 dataset (Tao et al. 2026) was developed by sam-pling molecular structures from two major databases, Pub-Chem and ZINC22. Its construction began with the anno-tation of functional groups using RDKit’s SMARTS-based pattern recognition, focusing on 26 representative groups that encompass the typical bonding configurations and elemental components prevalent in organic chemistry. To ensure a balanced representation across these cate-gories, a systematic sampling strategy was implemented to optimize the coverage of functional group combinations, supplemented by additional molecules for underrepresented groups. This process yielded a final library of 238,869 molecules. Compared with QM9S, FG26 contains molecules with more heavy atoms and therefore places greater de-mands on model generalization. As illustrated in Figure 4, the dataset maintains a diverse yet controlled distribution of molecular sizes, with a concentration of molecules contain-ing fewer than 32 heavy atoms. The elemental composition is restricted to C, H, O, N, S, F, Cl, P, Br, and Si, providing a representative cross-section of drug-like chemical space (see the elemental distribution in Figure 4). With the structural library finalized, the molecules were further characterized by spectra calculated via density func-tional theory (DFT). These raw quantum mechanical signa-tures were converted into fixed-length representations using Lorentzian broadening over predefined intervals. An exam-ple of the resulting digitized IR spectrum is provided in Fig-ure 4, showcasing the high-resolution features and modality-specific peaks that the model must interpret to resolve molec-ular structures. This transformation enables unified spectral modeling across diverse spectroscopic modalities while pre-serving the essential vibrational and electronic information. 
+
+A.2 Hyperparameter Settings 
+
+To ensure the reproducibility of our experiments, we provide a comprehensive summary of the hyperparameter settings in Table 4. The searched values are reported in the Hyperpa-rameter Analysis; final settings were selected by jointly con-sidering predictive performance, interpretability, and com-putational cost. The three runs use seeds 42, 43, and 44. The server ran Ubuntu 22.04 on Intel Xeon Platinum 8470Q CPUs, NVIDIA RTX PRO 6000 Blackwell GPUs, and 1 TiB RAM. 
+
+A.3 Data Augmentation Schemes 
+
+To improve robustness and generalization, we apply distinct augmentation strategies to spectra and molecular-token se-quences. Spectral augmentation perturbs signal intensities, whereas molecular augmentation presents equivalent token orderings of the same molecular graph. 
+
+Spectral Augmentation During translator training, we apply a stochastic pointwise multiplicative perturbation. For an input spectrum s, each element of the noise vector ϵ
+
+is sampled independently from U(−0.15 , 0.15) . The aug-mented spectrum is 
+
+s′ = s ⊙ (1 + ϵ), (13) where ⊙ denotes elementwise multiplication. This operation perturbs local intensities while preserving peak positions and the nonnegativity of the spectrum. 
+
+Molecular Augmentation An atom-level molecular-token sequence depends on the selected graph traversal: the same molecular graph can yield multiple equivalent to-ken orderings determined by the DFS starting atom and branch-exploration order. SMILES augmentation likewise re-serializes the same graph rather than arbitrarily permuting characters; however, alternative SMILES strings can differ substantially because atom order, branch parentheses, ring-closure indices, and bond symbols may all change under the SMILES grammar. In contrast, our augmentation reorders the same set of atom-level molecular tokens according to alternative graph traversals. The token identities and under-lying molecular topology remain unchanged; only the token order varies. During Stage 1 and Stage 3 training, the data loader ran-domly samples one equivalent ordering for each molecule in every epoch. This exposes the molecular tokenizer and cross-modal translator to multiple orderings of the same graph, reducing their dependence on any particular traversal order. Table 5 compares four atom orderings on QM9S-IR. Canonical order gives the highest reconstruction accuracy, but random depth-first search (DFS) gives the highest trans-lation accuracy. In a separate test, we re-encoded each QM9S test molecule under 16 random DFS orderings. Exact graph recovery averaged 99.37%, and 98.21% of molecules de-coded to the same graph under all 16 orderings. Table 5: Sensitivity to atom ordering on QM9S-IR (%). Re-construction measures exact graph recovery from encoded molecules. Top-k measures structure recovery from spectra with beam width 8.                     
+
+> Ordering Recon. Top-1 Top-3 Top-5 Random DFS 99.37 76.10 85.97 88.15 Canonical 99.81 57.84 71.98 76.65 Random BFS 99.26 74.96 85.21 86.89 Random permutations 89.41 54.48 57.41 58.89
+
+## B Baseline Details and Adaptations 
+
+To evaluate our method, we employ representative baselines for spectrum-driven molecular structure elucidation, cover-ing recurrent, diffusion, and Transformer-based generators. MSNovelist (Stravs et al. 2022) and Spec2Mol (Litsa et al. 2023) use recurrent SMILES decoders with intermediate Statistic QM9S FG26         
+
+> Number of Molecules 129,817 238,869 Maximum Heavy Atom Count 932 Number of Heavy Atom Types 49Heavy Atom Types C, N, O, F C, N, O, F, S, Cl, P, Br, Si
+
+Table 3: Statistics of the QM9S and FG26 datasets. 500 1000 1500 2000 2500 3000 3500 4000 
+
+> Wavenumber (cm^-1)
+> 050 100 150 200 250
+> Intensity
+
+Molecule: CC#CCC=O IR          
+
+> FG26 QM9S CNOFCl Br SPSi 0.0 0.2 0.4 0.6 0.8 1.0
+> Fraction
+> 98.56% 81.94% 85.95% 8.64%7.23% 3.71% 42.67% 5.16% 0.86%
+
+FG26 Heavy Atom Fraction         
+
+> 0510 15 20 25 30 35
+> Number of Heavy Atoms per Molecule
+> 05000 10000 15000 20000 25000
+> Molecule Count
+> Min=1 Max=32
+
+FG26 Molecule Count by Heavy-Atom Number 
+
+Figure 4: Dataset characterization of FG26, including a representative IR spectrum (top left), element composition distribution (top right), and molecular size distribution by heavy atom count (bottom). structural or latent-space conditioning. DiffMS (Bohde et al. 2025) uses a formula-constrained graph diffusion decoder for 2D molecular structure generation, whereas DiffSpec-tra (Wang et al. 2025) jointly predicts 2D topology and 3D geometry. IBM’s model (Alberts, Laino, and Vaucher 2024) introduces a Transformer for SMILES generation. PBSA (Wu et al. 2025) and IR2Mol (Alberts, Zipoli, and Laino 2025) further incorporate patch-based attention and optimize the translator architecture. In contrast to the patch-based strat-egy, TranSpec (Hu et al. 2025) employs CNNs for feature extraction. 
+
+Cross-modality adaptation. For MS-based baselines, we replace modality-specific spectral inputs with vibrational-spectrum representations while retaining their molecular rep-resentations and generation paradigms. All adapted baselines are retrained and evaluated on the same IR or Raman splits and metrics as CodeSpec; molecular formulas, which are not always available in practice, are provided when required by the original method. MSNovelist (Stravs et al. 2022) originally uses SIRIUS and CSI:FingerID to obtain a formula and probabilistic struc-tural fingerprint from MS/MS, which condition a recur-rent SMILES decoder. Since these fragmentation-derived quantities have no direct IR or Raman counterpart, we pre-serve the spectrum-conditioning-to-recurrent-generation de-sign but replace its MS-only front end with a 1D CNN over normalized vibrational intensities. An attention-augmented GRU performs character-level SMILES generation, followed by canonicalization and validity filtering; SMILES augmen-tation is used during training. Spec2Mol (Litsa et al. 2023) maps spectra into the chemi-cal latent space of a separately pre-trained GRU SMILES au-Component Parameter Value                               
+
+> Molecular Graph VQVAE Model Dimension ( d)256 Encoder Layers 6Decoder Layers 5Codebook Size (QM9S/FG26) 512 / 1024 Dropout 0.1 Spectrum VQVAE Spectra Patch Length 32 Spectra Model Dimension 256 Attention Heads 8Encoder Layers 6Decoder Layers 3FFN Dimension 1024 Dropout 0.1 Cross-Modal Translation Transformer Dimension ( d)448 FFN Dimension 1792 Transformer Layers 6Attention Heads 14 Dropout 0.1 Training Hyperparameters Batch Size 1024 Learning Rate (Graph/Spectrum VQVAE) 3×10 −4/1×10 −3
+> Learning Rate (Translator) 6×10 −4
+> Label Smoothing 0.12 Key Libraries PyTorch 2.7.0; NumPy 2.2.6; RDKit 2026.3.1
+
+Table 4: Architectural and optimization hyperparameters. toencoder. Its original 1D CNN receives four MS/MS chan-nels tied to precursor-ion and collision-energy settings. We replace these MS-specific channels with one continuous IR or Raman sequence while retaining its two-stage design: the GRU autoencoder defines the molecular space, and the 1D CNN spectrum encoder is aligned with that space before the pre-trained decoder generates SMILES. Thus, the input rep-resentation changes, but the latent-alignment objective and molecular generator do not. DiffMS (Bohde et al. 2025) originally uses a formula Transformer to encode MS peaks, their assigned formulas, and neutral losses. We replace this MS-specific spectral rep-resentation with patch embeddings of the continuous IR or Raman signal while retaining a Transformer spectral encoder. Its formula-constrained discrete graph diffusion decoder and fingerprint–structure pretraining are kept unchanged. We up-date the dataset-specific atom vocabulary and graph statistics and provide the ground-truth molecular formula required by the model. DiffSpectra (Wang et al. 2025): infers 2D topology and 3D geometry of molecules from multi-modal spectra using an SE(3)-equivariant diffusion model, with a SpecFormer encoder for spectral representation and a Diffusion Molecule Transformer denoiser. We provided the model with chemical formulas as additional input, as the diffusion-based method requires this information. IBM (Alberts, Laino, and Vaucher 2024): establishes a sequence-to-sequence Transformer architecture that takes the molecular formula and infrared (IR) spectrum as inputs to directly predict the complete molecular structure in the form of SMILES strings. IR2Mol (Alberts, Zipoli, and Laino 2025): improves a patch-based Transformer with post-layer normalization and pseudo-experimental spectra augmentation to enable more accurate molecular structure prediction from infrared spec-tra. PBSA (Wu et al. 2025): develops a patch-based Trans-former with adaptive peak-only noise augmentation to better preserve spectral semantics, further advancing structure elu-cidation from infrared spectra. TranSpec (Hu et al. 2025): adopts a Transformer-based encoder–decoder architecture for spectrum-to-structure translation, utilizes CNNs or MLPs for spectral feature ex-traction rather than patch-based encoding, and integrates a graph neural network (SpecGNN) to reorder candidate SMILES strings by spectral similarity for enhanced predic-tion accuracy. We opt for the CNN version because it achieves better performance in general. On QM9S-IR, TranSpec, PBSA, and CodeSpec have 45.35M, 47.31M, and 52.19M parameters, respectively. At batch size 32 and beam width 8, mean end-to-end inference time per batch was 433 ms for TranSpec, 189 ms for PBSA, and 149 ms for CodeSpec. We also retrained CodeSpec and PBSA on a structure-based split of QM9S-IR. We grouped 129,817 molecules into 451 clusters using maximum common edge subgraph (MCES) distance, requiring each molecule to lie within dis-tance < 7 of its cluster center. Assigning whole clusters to the training, validation, and test sets yielded 116,835, 6,490, and 6,492 molecules, respectively. Top-1/3/5 accuracy was 74.14/81.82/84.32% for CodeSpec and 62.15/75.82/81.19% for PBSA. 8 10 12 14            
+
+> UMAP-1
+> 3456789
+> UMAP-2
+> (a) Stage-1 molecular latent space
+> Stage-1 encoder output Molecular codebook
+> 810 12 14
+> UMAP-1
+> 3456789
+> UMAP-2
+> (b) Stage-3 translator usage
+> 0246
+> log(1 + test count)
+> 10 010 110 210 3
+> Reference token count
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> Translator token count  Spearman r=0.995
+> (c) Translator token distribution
+
+Figure 5: Held-out QM9S-IR representation and translator diagnostics. (a) UMAP fitted on the molecular codebook embeddings, with test-set Stage-1 molecular-encoder outputs projected by the same fitted transform. (b) Stage-3 translator usage, where the continuous heatmap color scale encodes log(1 + count) on the test set. The molecular codebook has identical coordinates in panels (a) and (b). (c) Marginal counts of molecular codes in reference test tokens and translator outputs; the gray line denotes equality. 
+
+## C Codebook and Decoding Statistics 
+
+We analyze the complete 6,492-molecule QM9S-IR test split. We first fit UMAP only on the 512 learned molecular code-book embeddings, then apply the fitted transform to a fixed reservoir sample of 5,000 test-set Stage-1 molecular-encoder outputs in the vector-quantizer input space. Figure 5(a) over-lays these transformed encoder outputs and the codebook embeddings. Figure 5(b) reuses exactly the same codebook coordinates, with a continuous heatmap color scale encoding 
+
+log(1 + count) for each code in the Stage-3 translator out-puts, while panel (c) directly compares reference-token and translator-output counts. The reference tokens use 511/512 molecular codes (normalized perplexity 0.538), whereas the translator outputs use all 512 codes (normalized perplexity 0.537). 
+
+Token source Valid Exact Unique Stage 1 99.98 99.42 100.00 Stage 3 96.40 76.10 99.57 
+
+Table 6: Frozen-assembler diagnostics on QM9S-IR test molecules (%). Stage 1 uses deterministic canonical molec-ular tokens, whereas Stage 3 uses the primary sequence re-turned by fixed eight-beam decoding. Valid means full RD-Kit sanitization, and uniqueness is computed among valid canonical structures. The translator exercises all 512 molecular codes, and its test marginal closely matches the reference-token distribu-tion (Spearman r = 0 .9949 ; Jensen–Shannon divergence 
+
+0.00093 bits; Figure 5(c)). Accordingly, no appreciable dis-tributional shift is observed between Stage 1 and Stage 3 at the marginal token level. From Stage 1 to Stage 3, exact graph accuracy decreases by 23.32 percentage points, whereas va-lidity decreases by 3.58 points. Thus, most Stage 3 outputs remain chemically valid even when translation errors lead to incorrect molecular topologies. To test molecular quantization at fixed atom-level granu-larity, we replaced the molecular VQ-VAE with a continuous atom-level autoencoder and trained the translator to predict its latent vectors with mean squared error. QM9S-IR top-1 accuracy was 56.19% with continuous targets and 76.10% with discrete targets. 
+
+## D Structure Elucidation on Experimental Spectra 
+
+We further evaluate structure elucidation using experimental spectra from the SDBS dataset. We use both IR and Raman spectra, provide the molecular formula as an auxiliary input, and split the SDBS molecules into 85%/10%/5% training, validation, and test sets. Because experimental spectra are scarce, we first resample and normalize FG26-IR and FG26-Raman onto the corresponding modality-specific axes of the SDBS spectra, pretrain the models on the simulated FG26 spectra, and then perform domain-adaptation fine-tuning on the experimental training split. For Multimodal TranSpec, we retain its modality-specific feature extraction and multimodal fusion pipeline. For PBSA (Wu et al. 2025) and CodeSpec, we adopt a simple yet effective fusion strategy: the IR and Ra-man spectra are mapped through separate embedding layers with modality-type encodings, and the resulting representa-tions are concatenated. 
+
+Method top-1 top-3 top-5 TranSpec 41.8 46.2 53.5 PBSA 35.7 44.3 47.1 CodeSpec 47.3 53.4 56.2 
+
+Table 7: Exact structure-recovery accuracy on the paired experimental SDBS test split (%). CodeSpec improves over the second-best method by 5.5, 7.2, and 2.7 percentage points at top-1, top-3, and top-5, re-spectively; the top-1 gain corresponds to a 13.2% relative improvement. The ranking is consistent with the simulated-spectrum benchmarks, indicating that CodeSpec’s perfor-0 20 40 60 80 100 Patch ID 0.00 0.01 0.02 0.03 0.04 0.05 Normalized score                       
+
+> N-H
+> Primary-amine N atom 91 (r= 0.633)
+> 020 40 60 80 100 Patch ID
+> CCC-H
+> Terminal-alkyne C atom 175 (r= 0.579)
+> 020 40 60 80 100 Patch ID
+> amide II C=O N-H
+> Amide N atom 247 (r= 0.610)
+> Mean attention (validation) Max NPMI (train)
+
+Figure 6: Additional token-to-spectrum alignments. Patch-maximum NPMI is estimated on the training set and event-weighted mean cross-attention on the validation set. Shaded regions denote the characteristic primary-amine N–H, terminal-alkyne C≡C/C–H, and amide-II/C=O/N–H bands. mance advantage extends to this experimental multimodal setting. 
+
+## E Details of Interpretability Studies 
+
+E.1 Normalized Pointwise Mutual Information 
+
+Normalized Pointwise Mutual Information (NPMI) measures the association between two events by normalizing Point-wise Mutual Information (PMI) to a fixed range. NPMI is zero under independence, is positive when events co-occur more often than expected, and approaches −1 as their joint probability approaches zero; a value of 1 indicates perfect co-occurrence. The normalization makes associations more comparable across token pairs with different frequencies. For a target molecular token tG and a spectral token tS 
+
+> m
+
+at position m, we compute NPMI (tG , t S
+
+> m
+
+) = PMI (tG , t S
+
+> m
+
+)
+
+− ln P (tG , t S
+
+> m
+
+) =ln (︂ P (tG ,t S   
+
+> m)
+> P(tG)P(tS
+> m)
+
+)︂ 
+
+− ln P (tG , t S
+
+> m
+
+) ,
+
+(14) where P (tG ) is the marginal probability of the target molec-ular token being present in a sample, P (tS
+
+> m
+
+) is the marginal probability of the spectral token occurring specifically at sequence position m, and P (tG , t S
+
+> m
+
+) denotes their joint co-occurrence probability. Empirically, these terms are calcu-lated as the fraction of the N samples in the split used to estimate NPMI in which the respective tokens appear. 
+
+E.2 Codebook Utilization and Functional-Group Entropy 
+
+Following the token-level analysis of AtomDisc, Stage-1 molecular utilization is the fraction of the KG code indices that occur at least once in the ground-truth test sequences tG ,and Stage-2 spectral utilization is the corresponding frac-tion of the KS indices observed in the test-spectrum se-quences tS . Stage 3 uses the same KG denominator and counts molecular-token indices in the top-ranked predicted 
+
+tG sequence under the same eight-beam decoding used for evaluation. PAD, EOS, and other special symbols are ex-cluded. For molecular-token specificity, let Φ = {ϕ1, . . . , ϕ 34 }
+
+denote the set of SMARTS-defined functional-group focal-atom roles. Atoms matching more than one role are excluded. For each ϕ ∈ Φ, we estimate P (ϕ | tG ) as the fraction of test focal atoms assigned token tG that have role ϕ. The normalized functional-group entropy is 
+
+−∑︁ ϕ∈Φ P (ϕ | tG ) log P (ϕ | tG )log |Φ| . (15) We report its unweighted mean over utilized molecular to-kens with at least one focal-role assignment. Following AtomDisc’s 0.1 threshold, tG is a mixture token if at least two roles ϕ ∈ Φ satisfy P (ϕ | tG ) > 0.1; otherwise it is non-mixture. The mixture and non-mixture ratios use this functional-group-associated token set as their denominator. 
+
+E.3 Additional Functional-Group Cases 
+
+We repeat the molecular-token, spectral-token, and cross-attention analysis for three additional atom roles on QM9S-IR. To separate discovery from evaluation, token–spectral-token NPMI is estimated on the training set, cross-attention is measured on the validation set, and token purity and coverage are evaluated on the test set. 
+
+Atom role P./C. Band (cm −1) NPMI r
+
+Primary-amine N 1.000/0.927 3348–3380 0.436 0.633 Terminal-alkyne C 1.000/1.000 3252–3284 0.798 0.579 Amide N 0.826/0.937 1588–1620 0.613 0.610 
+
+Table 8: Additional interpretability cases. Purity and cover-age (P./C.) are measured on the test set. The listed band is the strongest chemically matched training-set NPMI region; 
+
+r is the Spearman correlation between the patch-maximum training NPMI and event-weighted mean validation attention profiles. Matched control Characteristic band 0.0 0.1 0.2 0.3 0.4            
+
+> Target-token log-probability drop
+> Δ=0.257 FDR q=2.7e-04, n=808
+> Nitrile N 2200 –2300 cm −1
+> Matched control Characteristic band 0.0 0.2 0.4 0.6 0.8 1.0 1.2 Δ=0.631 FDR q=2.4e-06, n=297
+> Primary-amine N 3300 –3500 cm −1
+> Matched control Characteristic band 0.0 0.2 0.4 0.6 Δ=0.427 FDR q=2.1e-65, n=696
+> Terminal-alkyne C 3200 –3400 cm −1
+> Matched control Characteristic band −0.05 0.00 0.05 0.10 0.15 0.20 0.25 Δ=0.143 FDR q=8.7e-04, n=64
+> Amide N 1684 –1716 cm −1
+
+Figure 7: Energy-matched band perturbation on held-out QM9S-IR spectra. Points and whiskers show mean target-token log-probability drops and 95% bootstrap confidence intervals. Each matched-control observation averages three off-band controls scaled per spectrum to match the peak energy removed from the target band exactly; ∆ is the paired target-minus-control mean and q is the one-sided Wilcoxon result after FDR correction across the four cases. The reported n is the number of token-positive spectra for which three matched controls exist. 
+
+Primary-amine nitrogen. Four molecular codes repre-sent primary-amine nitrogen with test purity 1.000 and cov-erage 0.927. For the dominant code <atom_91> , all 328 test occurrences are primary-amine nitrogens. Its strongest training-set association is <spec_151> at patch 89 (3348– 3380 cm −1; NPMI 0.436), within the characteristic N–H stretching region. The validation attention profile follows the independently estimated NPMI profile with Spearman 
+
+r = 0 .633 (Figure 6). 
+
+Terminal-alkyne carbon. The learned code 
+
+<atom_175> has a bidirectional correspondence with terminal-alkyne carbon: all 737 test occurrences of this code are terminal alkyne carbons, and all 737 such atoms receive this code. Its strongest association, <spec_786> at patch 86 (3252–3284 cm −1; NPMI 0.798), recovers the terminal 
+
+≡C–H stretch. A second association at 2164–2196 cm −1
+
+(NPMI 0.516) recovers the C ≡C stretch. Cross-attention peaks in the same terminal C–H region, and the attention and NPMI profiles have Spearman r = 0 .579 .
+
+Amide nitrogen. The more heterogeneous amide-N role is represented by three molecular codes with test purity 0.826 and coverage 0.937. For the dominant code <atom_247> ,its strongest matched association is <spec_271> at patch 34 (1588–1620 cm −1; NPMI 0.613), in the coupled amide-II N–H-bending/C–N-stretching region. Further associations recover C=O at 1684–1716 cm −1 (NPMI 0.417) and N–H stretching at 3508–3540 cm −1 (NPMI 0.519). The valida-tion attention and training NPMI profiles are positively cor-related ( r = 0 .610 ), extending the analysis beyond simple functional-group environments. 
+
+E.4 Band-Specific Reliance with Energy-Matched Controls 
+
+The preceding NPMI and attention analyses establish as-sociation and model focus; this experiment asks whether target-token prediction depends specifically on the identified characteristic band rather than being generically sensitive to spectral signal removal. Keeping the translator frozen, we evaluate held-out QM9S-IR test spectra containing the tar-get molecular token. For each spectrum, we attenuate the peak residual within the characteristic band and measure the teacher-forced log-probability drop of the target token. We apply the same perturbation to three off-band control regions selected without consulting model outputs, scaling each con-trol to remove exactly the same peak energy. We define ∆ as the target-band drop minus the mean matched-control drop; therefore, ∆ > 0 indicates band-location-specific reliance. Figure 7 shows mean target-minus-control drops of 0.257, 0.631, 0.427, and 0.143 for nitrile N, primary-amine N, terminal-alkyne C, and amide N, respectively; the corre-sponding target tokens are <atom_146> , <atom_91> ,
+
+<atom_175> , and <atom_247> . All four paired effects remain significant after FDR correction ( q < 9 × 10 −4). 
+
+E.5 Prototype Spectra Decoded from Molecular Tokens 
+
+To visualize the spectral pattern represented by a molecu-lar token, we construct a conditional prototype spectrum. For each target molecular token, we take the spectral token with maximum NPMI at every patch, and pass it through the frozen Stage-2 spectrum decoder to generate the prototype spectrum for the given target molecular token. We compare each prototype with a representative molecule chosen a pri-ori from the same dataset based on chemical simplicity and familiarity: acetonitrile for a nitrile, aniline for a primary amine, propyne for a terminal alkyne, and acetamide for an amide. Figure 8 compares four decoded prototypes with their representative molecules. The simple cases recover C ≡N at 2278 versus 2290 cm −1, N–H at 3441 versus 3441 cm −1, and C≡C/ ≡C–H at 2147/3355 versus 2155/3357 cm −1. More importantly, the amide-N prototype recovers two coupled signatures of the larger amide moiety: C=O at 1699 ver-sus 1705 cm −1 and N–H at 3460 versus 3463 cm −1. The 0.0 0.2 0.4 0.6 0.8 1.0 Relative intensity  
+
+> CN
+
+Nitrile N atom 146 vs. acetonitrile (C2H3N) 
+
+> Decoded token prototype Representative real molecule
+> 0.0 0.2 0.4 0.6 0.8 1.0 Relative intensity
+> N-H
+
+Primary-amine N atom 91 vs. aniline (C6H7N)           
+
+> 500 1000 1500 2000 2500 3000 3500 4000 Wavenumber (cm 1)
+> 0.0 0.2 0.4 0.6 0.8 1.0 Relative intensity
+> CCC-H
+
+Terminal-alkyne C atom 175 vs. propyne (C3H4)          
+
+> 500 1000 1500 2000 2500 3000 3500 4000 Wavenumber (cm 1)
+> 0.0 0.2 0.4 0.6 0.8 1.0 Relative intensity
+> amide C=O N-H
+
+Amide N atom 247 vs. acetamide (C2H5NO) Figure 8: Token-conditioned prototype spectra and representative real-molecule references. Each spectrum is independently scaled to unit maximum; shaded regions mark the expected characteristic bands. four full-spectrum Spearman correlations are 0.666, 0.871, 0.774, and 0.823, respectively. Remaining differences mainly reflect other groups in the representative molecules, whereas the prototype isolates the spectral pattern encoded by the selected token. This makes the discrete vocabulary chemi-cally inspectable and may support token-level model audit-ing, substructure-based spectrum retrieval, and interpretation of unknown compounds.

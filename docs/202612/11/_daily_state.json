@@ -1,0 +1,41 @@
+{
+  "date": "20261211",
+  "date_label": "",
+  "generated_at": "2026-12-11 10:19:21 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.15588v1",
+      "route": "202612/11/2612.15588v1-a-general-purpose-model-for-the-chemistry-discovery-cycle",
+      "title": "A General-Purpose Model for the Chemistry Discovery Cycle",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "逆合成与波谱结构解析模型",
+      "first_seen_at": "2026-12-11 10:19:21 UTC",
+      "updated_at": "2026-12-11 10:19:21 UTC"
+    },
+    {
+      "paper_id": "2612.15597v1",
+      "route": "202612/11/2612.15597v1-codespec-interpretable-spectrum-to-molecular-graph-translation-via-dual-codebooks",
+      "title": "CodeSpec: Interpretable Spectrum-to-Molecular-Graph Translation via Dual Codebooks",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "nps-ms-retro"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "谱图到分子图翻译用于从头结构解析",
+      "first_seen_at": "2026-12-11 10:19:21 UTC",
+      "updated_at": "2026-12-11 10:19:21 UTC"
+    }
+  ]
+}

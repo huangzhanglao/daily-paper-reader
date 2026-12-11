@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-10</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-11</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 7 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 2 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>3</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>4</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>0</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>2</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-10 08:15:47 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-11 10:19:21 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精读3篇、速读4篇，共筛选7篇AI化学论文，聚焦小分子结构解析与可审计的AI化学发现。最值得关注的是SOUR以训练与测试时引导扩展合成数据（9.0分），以及开放式AI代理驱动的化学发现（8.0分）。普通读者可优先了解AI如何用合成数据降低结构解析成本，再关注AI代理在实验可追溯性上的应用边界。</p>
+<p>今日速读两篇：一篇提出化学发现全周期的通用模型，一篇用双码本实现可解释的谱图到分子图翻译。最值得关注的是通用化学发现模型（7.0/10），其次是谱图到分子图翻译的可解释性（6.0/10）。普通读者可以先从化学发现通用模型入手，理解其流程，再带着“可解释性”视角回看谱图翻译。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">3 篇</strong>
+    <strong class="dpr-home-dashboard-count">0 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="SOUR: Scaling Synthetic Data for Small Molecule Structure Elucidation via Train- and Test-Time Guidance">SOUR: Scaling Synthetic Data for Small Molecule Structure Elucidation via Train- and Test-Time Guidance</span></li><li><span class="dpr-home-dashboard-paper-title" title="Open-ended and auditable chemical discovery with AI agents">Open-ended and auditable chemical discovery with AI agents</span></li><li><span class="dpr-home-dashboard-paper-title" title="Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry">Physics-Informed Fine-Grained Alignment for Structure Elucidation in Mass Spectrometry</span></li></ul>
+<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">nps-ms-retro <strong>3</strong></span></div>
+
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">4 篇</strong>
+    <strong class="dpr-home-dashboard-count">2 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="MolREA: Reaction-Effect Augmented Molecular Representation Learning for Property Prediction">MolREA: Reaction-Effect Augmented Molecular Representation Learning for Property Prediction</span></li><li><span class="dpr-home-dashboard-paper-title" title="HRFlowNet: Hierarchical Reaction-Driven GFlowNet for Million-Scale Building-Block Libraries">HRFlowNet: Hierarchical Reaction-Driven GFlowNet for Million-Scale Building-Block Libraries</span></li><li><span class="dpr-home-dashboard-paper-title" title="Blind spots and strengths of LLMs in predicting chemical reaction conditions and incompatibilities">Blind spots and strengths of LLMs in predicting chemical reaction conditions and incompatibilities</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="A General-Purpose Model for the Chemistry Discovery Cycle">A General-Purpose Model for the Chemistry Discovery Cycle</span></li><li><span class="dpr-home-dashboard-paper-title" title="CodeSpec: Interpretable Spectrum-to-Molecular-Graph Translation via Dual Codebooks">CodeSpec: Interpretable Spectrum-to-Molecular-Graph Translation via Dual Codebooks</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">nps-ms-retro <strong>4</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">nps-ms-retro <strong>2</strong></span></div>
 </section>
 </div>
 
